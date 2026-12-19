@@ -96,6 +96,14 @@ describe('progression', () => {
     expect(isUnlocked(s, 'mower-3')).toBe(false);
   });
 
+  it('keeps family round wins for the family only', () => {
+    expect(freshSave().familyWins).toEqual({});
+    const s = normalize({ familyWins: { grandpa: 3, jay: 1, stranger: 9, megan: 0, natalie: -2, jason: 'lots' } });
+    expect(s.familyWins).toEqual({ grandpa: 3, jay: 1 });
+    // Saves from before family rounds existed just start an empty tally.
+    expect(normalize({ explorer: 'jay' }).familyWins).toEqual({});
+  });
+
   it('counts stars across every challenge', () => {
     const s = freshSave();
     for (const c of ALL_CHALLENGES) s.stars[c.id] = 3;

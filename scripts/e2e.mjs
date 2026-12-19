@@ -2,6 +2,7 @@
 // Usage: npm run build && npm run test:e2e
 // Starts `vite preview` on the built app, drives it with Playwright (touch-enabled iPhone
 // profiles), and saves screenshots to test-results/.
+// If Playwright can't find its own Chromium, point PW_CHROMIUM at one.
 import { mkdirSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
@@ -21,7 +22,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   await portrait();
   await seasons();
@@ -38,6 +39,8 @@ process.exit(failed.length ? 1 : 0);
 async function newPage(device) {
   const ctx = await browser.newContext({ ...device });
   const page = await ctx.newPage();
+  // Answer Pulse here, so a test run works offline and is never counted as a visit.
+  await page.route(`${PULSE}**`, (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   const errors = [];
   const external = [];
   const failedReq = [];
@@ -71,13 +74,57 @@ async function tap(page, sel) {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/** First launch is a present: open it and say who is holding the phone (an index into the picker). */
+async function unwrap(page, who) {
+  await page.click('#gift-open');
+  await page.waitForTimeout(900);
+  await page.locator('.who-item').nth(who).click();
+  await page.click('#who-done');
+  await page.waitForTimeout(200);
+}
+
+/** Plays the current family-round turn in `strokes` putts: nudges off the tee, then a tap-in. */
+async function holeOut(page, strokes) {
+  await tap(page, '#turn-go');
+  await page.evaluate(async (strokes) => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const party = window.__b89.game.party;
+    const g = party.game;
+    while (party.prompt === null) {
+      if (g.phase === 'aim') {
+        if (g.strokes < strokes - 1) g.putt(1, 0, 0.05);
+        else {
+          g.ball.x = g.hole.cup.x;
+          g.ball.y = g.hole.cup.y + 30;
+          g.putt(0, -1, 0.14);
+        }
+      }
+      await wait(40);
+    }
+  }, strokes);
+  await page.waitForTimeout(250);
+}
+
 async function portrait() {
   const { page, ctx, errors, external, failedReq } = await newPage(devices['iPhone 13']);
   await page.goto(BASE);
   await page.waitForTimeout(800);
   const vw = page.viewportSize().width;
 
-  check('title screen shows on load', await visible(page, '#title'));
+  // First launch is a present with a tag on it.
+  check('first launch shows the gift tag', await visible(page, '#gift'));
+  check('the tag is addressed and signed', (await page.textContent('#gift-to')).length > 2 && (await page.textContent('#gift-from')).length > 2);
+  await page.screenshot({ path: `${OUT}/p-gift.png` });
+  await tap(page, '#gift-open');
+  await page.waitForTimeout(900);
+  check('opening it asks who is opening it', (await visible(page, '#who')) && (await page.textContent('#who-title')) === "Who's opening this?");
+  check('nobody is picked for them', await page.locator('#who-done').isDisabled());
+  await page.locator('.who-item').nth(3).click();
+  check('choosing Natalie saves the explorer', (await b89(page, () => window.__b89.store.data.explorer)) === 'natalie');
+  await tap(page, '#who-done');
+  await page.waitForTimeout(200);
+
+  check('title screen shows once the gift is open', (await visible(page, '#title')) && !(await visible(page, '#gift')));
   check('title shows Barn 89 logo', (await page.textContent('.logo')).replace(/\s+/g, '') === 'BARN89');
   await page.screenshot({ path: `${OUT}/p-title.png` });
 
@@ -212,6 +259,42 @@ async function portrait() {
   check('pulling back and letting go putts the ball up the hole', (putt1.strokes === 1 || putt1.card === 1) && putt1.y < ball0.y - 20, JSON.stringify(putt1));
   await page.screenshot({ path: `${OUT}/p-putt.png` });
 
+  // Family round: one phone, passed around. Started from Grandpa's intro card.
+  await tap(page, '#pause-btn');
+  await tap(page, '#quit-btn');
+  await b89(page, () => window.__b89.hub.teleport(1965, 785));
+  await page.waitForTimeout(400);
+  check("Grandpa's green offers Putt-Putt", (await b89(page, () => window.__b89.hub.nearStation?.id)) === 'putt');
+  await tap(page, '#prompt-go');
+  await page.click('#intro-party');
+  check('family round setup opens', await visible(page, '#party'));
+  check('one player is not a round', await page.locator('#party-start').isDisabled());
+  await page.locator('#party-who button').nth(2).click();
+  check('two players can tee off', await page.locator('#party-start').isEnabled());
+  await page.screenshot({ path: `${OUT}/p-party.png` });
+  await page.click('#party-start');
+  await page.waitForTimeout(600);
+  check('the first player is called up', (await visible(page, '#turn')) && (await page.textContent('#turn-title')).startsWith('Grandpa'));
+  await page.screenshot({ path: `${OUT}/p-turn.png` });
+  await holeOut(page, 2);
+  check('the phone goes to the next player', (await visible(page, '#turn')) && (await page.textContent('#turn-title')).startsWith('Jay'));
+  await holeOut(page, 3);
+  check('the scorecard comes up after the hole', (await visible(page, '#card')) && (await page.locator('#card-table tbody tr').count()) === 2);
+  await page.screenshot({ path: `${OUT}/p-card.png` });
+  for (let hole = 1; hole < 3; hole++) {
+    await page.click('#card-next');
+    await page.waitForTimeout(300);
+    await holeOut(page, 2);
+    await holeOut(page, 2);
+  }
+  check('the round ends with a winner', (await page.textContent('#card-title')) === 'Grandpa wins!');
+  check('the win goes on the family tally', (await b89(page, () => window.__b89.store.data.familyWins.grandpa)) === 1);
+  check('a family round never touches solo stars', (await b89(page, () => window.__b89.store.data.stars['putt-1'])) === undefined);
+  await page.screenshot({ path: `${OUT}/p-card-final.png` });
+  await page.click('#card-home');
+  await page.waitForTimeout(300);
+  check('the round ends back on the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
+
   // Barn Puzzles: drag a bale along its row, tap a pipe to turn it.
   await b89(page, () => window.__b89.startChallenge('puzzle-1'));
   await page.waitForTimeout(900);
@@ -290,6 +373,7 @@ async function portrait() {
   // Persistence across a reload.
   await page.reload();
   await page.waitForTimeout(600);
+  check('the gift is only unwrapped once', (await visible(page, '#title')) && !(await visible(page, '#gift')));
   check('progress survives a reload', (await b89(page, () => window.__b89.store.data.stars['woodpile-1'] ?? 0)) >= 1);
   check('the restored cabinet survives a reload', await b89(page, () => !!window.__b89.store.data.restored.cabinet));
   check('explorer survives a reload', (await b89(page, () => window.__b89.store.data.explorer)) === 'grandpa');
@@ -332,6 +416,8 @@ async function seasons() {
   const { page, ctx, errors } = await newPage(devices['iPhone 13']);
   await page.goto(`${BASE}?date=2026-12-24T19:00`);
   await page.waitForTimeout(600);
+  check('the tag says Merry Christmas in December', (await page.textContent('#gift-title')) === 'Merry Christmas');
+  await unwrap(page, 0);
   await tap(page, '#play-btn');
   await page.waitForTimeout(500);
   const d = await b89(page, () => window.__b89.hubView.decor);
@@ -349,8 +435,11 @@ async function seasons() {
 
 async function landscape() {
   const { page, ctx, errors } = await newPage(devices['iPhone 13 landscape']);
-  await page.goto(BASE);
+  await page.goto(`${BASE}?date=2026-07-04T10:00`);
   await page.waitForTimeout(800);
+  await page.screenshot({ path: `${OUT}/l-gift.png` });
+  check('landscape: the tag drops the Christmas greeting out of season', (await visible(page, '#gift')) && (await page.textContent('#gift-title')) !== 'Merry Christmas');
+  await unwrap(page, 1);
   await page.screenshot({ path: `${OUT}/l-title.png` });
   const fits = await page.evaluate(() => {
     const r = document.querySelector('#title .panel').getBoundingClientRect();

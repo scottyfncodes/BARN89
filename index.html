@@ -144,8 +144,8 @@
       <!-- Explorer picker -->
       <section id="who" class="screen" hidden>
         <div class="panel scrollable">
-          <h2>Who's exploring?</h2>
-          <p class="sub">Pick anyone. Everybody else will be out on the homestead.</p>
+          <h2 id="who-title">Who's exploring?</h2>
+          <p class="sub" id="who-sub">Pick anyone. Everybody else will be out on the homestead.</p>
           <ul id="who-list" class="who-list"></ul>
           <button id="who-done" class="big-btn">Done</button>
         </div>
@@ -164,6 +164,7 @@
           <div id="intro-challenges" class="challenges"></div>
           <ul id="intro-howto" class="howto"></ul>
           <button id="intro-start" class="big-btn">Start</button>
+          <button id="intro-party" class="mid-btn block-btn" hidden>Family round: pass the phone</button>
           <div class="btn-row">
             <button id="intro-extra" class="link-btn" hidden>Meet the cats</button>
             <button id="intro-close" class="link-btn">Not now</button>
@@ -293,6 +294,7 @@
             <button id="menu-sound" class="mid-btn" aria-pressed="true">Sound: on</button>
             <button id="menu-title" class="mid-btn">Title screen</button>
           </div>
+          <button id="menu-gift" class="link-btn small">Read the gift tag again</button>
           <button id="erase-btn" class="link-btn small">Erase progress on this device</button>
         </div>
       </section>
@@ -347,6 +349,73 @@
           <div class="dialog-btns">
             <button id="sunday-leave" class="link-btn">Head back out</button>
             <button id="sunday-next" class="go-btn">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- The present this game arrives in (first launch on each device) -->
+      <section id="gift" class="screen gift-screen" hidden>
+        <div class="gift scrollable">
+          <svg class="present" viewBox="0 0 240 150" aria-hidden="true">
+            <ellipse cx="120" cy="140" rx="96" ry="8" fill="rgba(40,30,10,.3)"/>
+            <rect x="42" y="58" width="156" height="80" rx="8" fill="#c8443a" stroke="#3b2a20" stroke-width="4"/>
+            <rect x="107" y="58" width="26" height="80" fill="#f2c53d" stroke="#3b2a20" stroke-width="3"/>
+            <g class="lid">
+              <rect x="32" y="40" width="176" height="28" rx="8" fill="#de5a4f" stroke="#3b2a20" stroke-width="4"/>
+              <rect x="107" y="40" width="26" height="28" fill="#f2c53d" stroke="#3b2a20" stroke-width="3"/>
+              <path d="M120 40C100 8 62 10 70 30c4 10 30 12 50 10Z" fill="#f2c53d" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
+              <path d="M120 40c20-32 58-30 50-10-4 10-30 12-50 10Z" fill="#f2c53d" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
+              <rect x="110" y="30" width="20" height="16" rx="5" fill="#f7d560" stroke="#3b2a20" stroke-width="3.5"/>
+            </g>
+          </svg>
+          <div class="gift-tag">
+            <p class="tag-line"><span>To</span><b id="gift-to"></b></p>
+            <h2 id="gift-title"></h2>
+            <p class="tag-note" id="gift-note"></p>
+            <p class="tag-line tag-from"><span>From</span><b id="gift-from"></b></p>
+          </div>
+          <button id="gift-open" class="big-btn">Open it</button>
+        </div>
+      </section>
+
+      <!-- Family round: who is playing, and where -->
+      <section id="party" class="screen" hidden>
+        <div class="panel scrollable">
+          <h2>Family Round</h2>
+          <p class="sub">One phone, passed around the room. Everyone plays each hole, and the fewest strokes wins.</p>
+          <h3 class="section-h">Who's playing?</h3>
+          <ul id="party-who" class="party-who"></ul>
+          <p class="note" id="party-order"></p>
+          <h3 class="section-h">Which course?</h3>
+          <div id="party-course" class="challenges"></div>
+          <button id="party-start" class="big-btn">Tee off</button>
+          <button class="link-btn" data-close>Not now</button>
+        </div>
+      </section>
+
+      <!-- Family round: pass the phone -->
+      <section id="turn" class="screen" hidden>
+        <div class="panel turn-panel">
+          <canvas id="turn-face" aria-hidden="true"></canvas>
+          <h2 id="turn-title"></h2>
+          <p class="sub" id="turn-sub"></p>
+          <p class="note" id="turn-note"></p>
+          <button id="turn-go" class="big-btn">Ready</button>
+        </div>
+      </section>
+
+      <!-- Family round: scorecard -->
+      <section id="card" class="screen" hidden>
+        <div class="panel wide scrollable">
+          <h2 id="card-title"></h2>
+          <p class="sub" id="card-sub"></p>
+          <table id="card-table" class="scorecard"></table>
+          <p class="note" id="card-key">Circled: under par. Gold: a hole in one.</p>
+          <p class="best" id="card-wins"></p>
+          <button id="card-next" class="big-btn">Next hole</button>
+          <div class="btn-row" id="card-end">
+            <button id="card-players" class="mid-btn">Change players</button>
+            <button id="card-home" class="mid-btn">Back outside</button>
           </div>
         </div>
       </section>

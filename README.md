@@ -20,6 +20,8 @@ It's a static web app built for iPhone Safari and the Home Screen. No accounts, 
 - The chicken run in the clearing south-east of the treehouse, and the red-dirt creek woods to the south-west
 - Grandpa's workshop, the garage under the blue star: this was Apple's workshop, where she and Grandpa fixed up and painted antique furniture for her business, Blue Star. Walk up to it and the game says so; a stray half-painted cabinet sits outside
 
+**Opening it.** The first launch on a device is a wrapped present with a gift tag (to, from, a short note; "Merry Christmas" from December 1 through January 6). *Open it* lifts the lid and asks who is opening it, so the homestead greets that person by name. The tag can be read again from the menu. Its words are in `GIFT` in [`src/content/cast.ts`](src/content/cast.ts).
+
 **Games and activities** (each challenge earns up to three stars; one star opens the next challenge):
 
 | Activity | With | Challenges | How it plays |
@@ -34,6 +36,8 @@ It's a static web app built for iPhone Safari and the Home Screen. No accounts, 
 | Barn Puzzles | Dad | Hay Loft, Water Line, Big Hay Day, Dry Spell | Started out by the hay bales east of Barn 89. Three puzzles a round. Hay Loft: drag the bales along their length to clear a way and roll the red wagon out the loft door. Water Line: tap pipes to turn them until the water runs from the pump to every trough. Finish at par (fewest moves) for three stars. |
 | Barrel Pattern | Mom | Cloverleaf | Out in the riding arena, on foot. Go all the way round each of the arena's three barrels in order (a ring fills as you circle), then run it home out the west gate. Brushing a barrel costs five seconds. |
 | Hide and Seek | Jay | Ready or Not | Three rounds, starting at the treehouse. Jay hides somewhere on the property (from the north-west paddock to the creek woods, fourteen spots) and only shows up once you're close; the card says warmer or colder. *Ask Axle* points the way for fifteen seconds on the clock. When Jay is exploring, Natalie hides. |
+
+**Family round.** Putt-Putt for two to five people on one phone, from Grandpa's intro card (*Family round: pass the phone*). Pick who is playing and a course (either three-hole course, or both back to back). Everyone plays each hole in turn: a hand-over card calls the next player up, the best score on a hole tees off first on the next one, and a scorecard comes up after every hole (under par is circled, a hole in one is gold). Outright wins are tallied per person on the device and shown on the activity board. It is free play: it never earns or changes stars, and every course is open whatever has been unlocked.
 
 **Life on the homestead.** People and animals keep busy while you explore:
 - Mom scatters feed by the chicken run, and now and then takes Jay's mower for a couple of laps of the north lawn.
@@ -102,9 +106,9 @@ To try it on a phone during development, open the network URL Vite prints from a
 | `npm run test:e2e` | Browser checks against the built app (run `npm run build` first) |
 | `npm run check` | lint + typecheck + tests + build |
 
-`npm test` includes bots that play the games: a careful and a sloppy Woodpile player (to check the star curve), a lawn-mowing bot that must finish every lawn in time, a cat-herding autopilot, and homestead checks that every station, chore, ornament and hunt item is reachable on foot.
+`npm test` also covers the family round's turn order and scorecard and the map labels. It includes bots that play the games: a careful and a sloppy Woodpile player (to check the star curve), a lawn-mowing bot that must finish every lawn in time, a cat-herding autopilot, and homestead checks that every station, chore, ornament and hunt item is reachable on foot.
 
-`test:e2e` uses Playwright's Chromium with iPhone 13 portrait and landscape profiles (touch enabled). It walks through the title, explorer picker, homestead, board, map travel, the station prompt and intro card, Yard Boss (driving, pause, restart, quit), Kitten Cowgirl, finishing a Woodpile round, results, Morning Rounds, the treasure hunt, persistence across a reload, page scrolling, console errors and network requests (nothing outside the app except Pulse). Screenshots go to `test-results/`. If Playwright's browser isn't installed, run `npx playwright install chromium` first.
+`test:e2e` uses Playwright's Chromium with iPhone 13 portrait and landscape profiles (touch enabled). It answers the Pulse request locally, so a test run is never counted as a visit; set `PW_CHROMIUM` to use a Chromium you already have. It walks through the gift tag and first-launch picker, a full two-player family round of Putt-Putt, the title, explorer picker, homestead, board, map travel, the station prompt and intro card, Yard Boss (driving, pause, restart, quit), Kitten Cowgirl, finishing a Woodpile round, results, Morning Rounds, the treasure hunt, persistence across a reload, page scrolling, console errors and network requests (nothing outside the app except Pulse). Screenshots go to `test-results/`. If Playwright's browser isn't installed, run `npx playwright install chromium` first.
 
 Debug views: `?overview` shows the whole map on one screen.
 
@@ -122,13 +126,13 @@ To add it to an iPhone Home Screen: open the link in Safari, then Share > Add to
 src/
   main.ts               app shell: title, homestead, menus, results, the main loop
   app/                  scene adapters (kittenScene, mowerScene, woodScene), HUD, hero art, map screen
-  content/              cast.ts (the family and animals), activities.ts (games, challenges, rewards), rides.ts (the five rides)
+  content/              cast.ts (the family, animals and gift tag), activities.ts (games, challenges, rewards), rides.ts (the five rides)
   core/                 math, save.ts (local persistence)
   hub/                  homestead.ts (explore sim: NPCs, dogs, donkeys, cats, missions), hubView.ts, missions.ts
   games/kitten/         Kitten Cowgirl simulation, cat AI, renderer
   games/mower/          Yard Boss simulation, levels, renderer
   games/woodpile/       Woodpile simulation and side-view renderer
-  games/putt/           Putt-Putt simulation and renderer
+  games/putt/           Putt-Putt simulation and renderer; party.ts is the pass-the-phone family round
   games/puzzle/         Barn Puzzles: Hay Loft and Water Line boards, solver, renderer
   games/workshop/       Blue Star workshop: sanding and painting grid, renderer
   render/               worldView.ts (shared map renderer), terrain, sprites, people, animals, vehicles

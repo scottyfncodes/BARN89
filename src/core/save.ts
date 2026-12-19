@@ -60,9 +60,12 @@ export interface SaveData {
   restored: Record<string, Restored>;
   /** Family scrapbook: the day each page was pasted in ("2026-11-09"), by page id. */
   scrapbook: Record<string, string>;
+  /** Pass-the-phone Putt-Putt rounds won outright on this device, by family member. */
+  familyWins: Record<string, number>;
 }
 
 const KEY = 'barn89.save.v1';
+const FAMILY_IDS = ['megan', 'jason', 'jay', 'natalie', 'grandpa'];
 
 export function freshSave(): SaveData {
   return {
@@ -87,6 +90,7 @@ export function freshSave(): SaveData {
     eggs: 0,
     restored: {},
     scrapbook: {},
+    familyWins: {},
   };
 }
 
@@ -120,7 +124,7 @@ export function normalize(raw: unknown): SaveData {
   };
   return {
     v: 1,
-    explorer: typeof r.explorer === 'string' && ['megan', 'jason', 'jay', 'natalie', 'grandpa'].includes(r.explorer) ? r.explorer : base.explorer,
+    explorer: typeof r.explorer === 'string' && FAMILY_IDS.includes(r.explorer) ? r.explorer : base.explorer,
     sound: typeof r.sound === 'boolean' ? r.sound : true,
     stars: rec(r.stars),
     best: rec(r.best),
@@ -141,6 +145,7 @@ export function normalize(raw: unknown): SaveData {
     eggs: typeof r.eggs === 'number' && isFinite(r.eggs) ? Math.max(0, Math.floor(r.eggs)) : 0,
     restored: cleanRestored(r.restored),
     scrapbook: cleanDays(r.scrapbook),
+    familyWins: Object.fromEntries(Object.entries(rec(r.familyWins)).filter(([id, n]) => FAMILY_IDS.includes(id) && n > 0)),
   };
 }
 

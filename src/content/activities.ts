@@ -207,6 +207,16 @@ export const HOWTO: Record<GameId, string[]> = {
   ],
 };
 
+/** The line under "{name} wins!" when someone takes a family round of Putt-Putt outright. */
+export const FAMILY_ROUND_WINS: Record<FamilyId, string> = {
+  megan: 'She would like it noted that she also made breakfast.',
+  jason: 'He is being very calm about it. Suspiciously calm.',
+  jay: 'He has already asked for a rematch, to make it official.',
+  natalie: 'The cats never doubted her.',
+  grandpa: 'He has been practising, and he will mention it.',
+};
+export const FAMILY_ROUND_TIE = 'Settle it with one more round, or over pie.';
+
 export const ALL_CHALLENGES: Challenge[] = ACTIVITIES.flatMap((a) => a.challenges);
 
 export function activity(id: GameId): Activity {

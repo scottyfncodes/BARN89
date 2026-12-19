@@ -1,4 +1,4 @@
-import { CHIHUAHUAS, DONKEYS, FAMILY } from '../../content/cast';
+import { CHIHUAHUAS, DONKEYS, FAMILY, type FamilyId } from '../../content/cast';
 import { drawChicken, drawDog, drawDonkey } from '../../render/animals';
 import { C } from '../../render/palette';
 import { drawPerson } from '../../render/people';
@@ -17,9 +17,13 @@ interface Floater {
   t: number;
 }
 
-/** Draws Putt-Putt: the hole from above, Grandpa watching from the side, and your aim. */
+/** Draws Putt-Putt: the hole from above, someone watching from the side, and your aim. */
 export class PuttView {
   insetTop = 0;
+  /** Who stands by the course with the putter: Grandpa, or whoever's go it is in a family round. */
+  putter: FamilyId = 'grandpa';
+  /** The hole's number on its opening card, when it isn't simply the game's own count. */
+  holeNumber: number | null = null;
   /** Aim from the scene: direction the ball will go, and power 0..1. */
   aim: { dx: number; dy: number; power: number } | null = null;
   private ctx: Ctx;
@@ -35,7 +39,8 @@ export class PuttView {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly game: PuttGame,
+    /** The game being drawn. A family round swaps this for each player's go. */
+    public game: PuttGame,
   ) {
     this.ctx = canvas.getContext('2d')!;
   }
@@ -255,8 +260,8 @@ export class PuttView {
       ctx.restore();
     }
 
-    // Grandpa watching from beside the course, putter in hand.
-    this.drawGrandpa(ctx);
+    // Watching from beside the course, putter in hand.
+    this.drawPutter(ctx);
 
     // Hole card while it starts.
     if (g.phase === 'intro') {
@@ -273,7 +278,7 @@ export class PuttView {
       ctx.textAlign = 'center';
       ctx.fillStyle = C.barnRed;
       ctx.font = '900 20px Rockwell, "Roboto Slab", Georgia, serif';
-      ctx.fillText(`Hole ${g.holeIndex + 1}: ${h.name}`, FIELD_W / 2, FIELD_H / 2 - 8);
+      ctx.fillText(`Hole ${this.holeNumber ?? g.holeIndex + 1}: ${h.name}`, FIELD_W / 2, FIELD_H / 2 - 8);
       ctx.fillStyle = C.ink;
       ctx.font = '800 14px ui-rounded, system-ui, sans-serif';
       ctx.fillText(`Par ${h.par}`, FIELD_W / 2, FIELD_H / 2 + 16);
@@ -281,9 +286,9 @@ export class PuttView {
     }
   }
 
-  private drawGrandpa(ctx: Ctx): void {
+  private drawPutter(ctx: Ctx): void {
     const g = this.game;
-    const L = FAMILY.grandpa.look;
+    const L = FAMILY[this.putter].look;
     // Just off the course, on whichever side has more room.
     const xs = g.hole.outline.map((p) => p.x);
     const left = Math.min(...xs);

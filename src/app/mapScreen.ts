@@ -3,18 +3,22 @@ import { FAMILY, type FamilyId } from '../content/cast';
 import { C } from '../render/palette';
 import { drawPerson } from '../render/people';
 import type { RanchMap } from '../world/mapTypes';
+import { CHICKEN_RUN } from '../world/ranch';
 
 
-const LABELS: { text: string; x: number; y: number }[] = [
+/** Place names on the map, in world units. */
+export const MAP_LABELS: { text: string; x: number; y: number }[] = [
   { text: 'Main House', x: 760, y: 640 },
   { text: "Grandpa's", x: 1760, y: 380 },
   { text: 'Front Lawn', x: 1180, y: 300 },
   { text: 'Barn 89', x: 1600, y: 2380 },
   { text: 'Stable', x: 1680, y: 2050 },
   { text: 'Arena', x: 1720, y: 1740 },
-  { text: 'Donkeys', x: 1180, y: 1790 },
+  // On the west side of the round pen, clear of the barrel-racing marker at the arena gate.
+  { text: 'Donkeys', x: 1060, y: 1790 },
   { text: 'Corral', x: 1300, y: 2700 },
-  { text: 'Chickens', x: 400, y: 190 },
+  // East of the run: Jay's hide-and-seek spot is on its north-west side and Mom feeds the hens to the south-east.
+  { text: 'Chickens', x: CHICKEN_RUN.x + 300, y: CHICKEN_RUN.y - 80 },
   { text: 'Woodshed', x: 505, y: 1120 },
   { text: 'Creek', x: 420, y: 2500 },
 ];
@@ -121,7 +125,7 @@ export function paintMap(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${Math.round(12 / s)}px ui-rounded, system-ui, sans-serif`;
-  for (const l of LABELS) {
+  for (const l of MAP_LABELS) {
     ctx.lineWidth = 5 / s;
     ctx.strokeStyle = 'rgba(255,248,233,0.95)';
     ctx.strokeText(l.text, l.x, l.y);
