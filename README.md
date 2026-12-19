@@ -4,7 +4,7 @@
 
 A mobile-first family adventure set on the real Barn 89 homestead on Buffalo Gap Rd. Walk around the property, meet Mom, Dad, Jay, Natalie and Grandpa, throw a ball for the dogs, offer the donkeys a carrot (they may decline), pet the barn cats, and play everyone's games. Stars unlock rewards; ornaments and secrets are hidden around the place.
 
-It's a static web app built for iPhone Safari and the Home Screen. No accounts, no backend, no analytics, no ads, and no network requests after the page loads. Progress is saved in the browser on each device. It does not sync between phones.
+It's a static web app built for iPhone Safari and the Home Screen. No accounts, no backend and no ads. Progress is saved in the browser on each device. It does not sync between phones. The only thing that leaves the device is an anonymous visit count (see [Privacy](#privacy)).
 
 ## What's in it
 
@@ -20,6 +20,10 @@ It's a static web app built for iPhone Safari and the Home Screen. No accounts, 
 - The chicken run in the clearing south-east of the treehouse, and the red-dirt creek woods to the south-west
 - Grandpa's workshop, the garage under the blue star: this was Apple's workshop, where she and Grandpa fixed up and painted antique furniture for her business, Blue Star. Walk up to it and the game says so; a stray half-painted cabinet sits outside
 
+**Opening it.** The first launch on a device is a wrapped present with a gift tag (to, from, a short note). *Open it* lifts the lid and asks who is opening it, so the game greets that person by name. The tag can be read again from the menu (*Gift tag*). Its words are in `GIFT` in [`src/content/cast.ts`](src/content/cast.ts).
+
+**Christmas.** From December 1 through January 6 the tag says Merry Christmas and the Christmas lights and snow come on by themselves, stars or no stars. They can be switched off in Rewards and stay off; they are packed away once when the season ends and come back the next December. Earning the reward the usual way keeps them available all year. The dates are in [`src/content/season.ts`](src/content/season.ts).
+
 **Games and activities** (each challenge earns up to three stars; one star opens the next challenge):
 
 | Activity | With | Challenges | How it plays |
@@ -32,6 +36,8 @@ It's a static web app built for iPhone Safari and the Home Screen. No accounts, 
 | Putt-Putt | Grandpa | Grandpa's Green, Around the Ranch | Mini golf, started from Grandpa's putting green. Pull back anywhere and let go to putt. Three holes a round: walls bounce, hay bales soak up speed, sand and mud slow the ball, and a chihuahua, a donkey and a chicken wander across. Finish at or under par for three stars. |
 | Races on the Loop | Natalie | Scooter Race, Monster Truck Race, Lawn Mower Race, Dirt Bike Race, Golf Cart Race | Two laps of the Loop, one circuit on the paths round the middle of the place: down the footpath past the round pen, along the arena fence to the barns, back up the access road through the trees, and across behind the main house to the line by the treehouse. Each race opens with its ride, and you race the ride's owner (or a stand-in when it's yours). Arrows on the ground and glowing gates show the way; three dirt ramps put you in the air. Win and finish fast for three stars. |
 | Barn Puzzles | Dad | Hay Loft, Water Line, Big Hay Day, Dry Spell | Started out by the hay bales east of Barn 89. Three puzzles a round. Hay Loft: drag the bales along their length to clear a way and roll the red wagon out the loft door. Water Line: tap pipes to turn them until the water runs from the pump to every trough. Finish at par (fewest moves) for three stars. |
+
+**Family round.** Putt-Putt for two to five people on one phone, from Grandpa's intro card (*Family round: pass the phone*). Pick who is playing and a course (either three-hole course, or both back to back). Everyone plays each hole in turn: a hand-over card calls the next player up, the best score on a hole tees off first on the next one, and a scorecard comes up after every hole (under par is circled, a hole in one is gold). Outright wins are tallied per person on the device and shown on the activity board. It is free play: it never earns or changes stars, and every course is open whatever has been unlocked.
 
 **Life on the homestead.** People and animals keep busy while you explore:
 - Mom scatters feed by the chicken run, and now and then takes Jay's mower for a couple of laps of the north lawn.
@@ -59,6 +65,10 @@ Everyone stops and turns to you when you walk up, and their prompt goes wherever
 
 Everything family-specific lives in [`src/content/cast.ts`](src/content/cast.ts): names (Mom and Dad go by Mom and Dad in the game; their ids are still `megan` and `jason`), roles, hair, clothes and hats for the five family members, and the names and coats of the two dogs and two donkeys. The barn cats are in [`src/games/kitten/levels.ts`](src/games/kitten/levels.ts). What each person says when you walk up is in [`src/content/activities.ts`](src/content/activities.ts). The Sunday at the Barn script is in [`src/content/sunday.ts`](src/content/sunday.ts); it's written fiction meant to be edited to fit the family (set `INCLUDE_GRACE` to `false` to leave the blessing out). These are fictionalized game roles drawn from family reference photos. Annie (the ninety-pound black Lab) and Axel (the twenty-five-pound scruffy terrier) are the real dogs; Chewy and Yoda are the real donkeys. Grandpa's chihuahuas (also in `cast.ts`) start out as Pip and Peanut, which are placeholders: rename them in the game, or change the defaults there.
 
+## Privacy
+
+There are no accounts and nothing about the family or their progress is sent anywhere. `index.html` loads one third-party script, HaveAnApp Pulse, which counts page views so we can tell the game is being opened. Pulse describes itself as anonymous and cookieless, and as honoring Global Privacy Control and Do Not Track. To turn it off, delete the two Pulse `<script>` lines in `index.html`. The browser checks fail if the page requests anything else from outside.
+
 ## Getting started
 
 Requires Node 20+ (developed on Node 22) and npm.
@@ -83,9 +93,9 @@ To try it on a phone during development, open the network URL Vite prints from a
 | `npm run test:e2e` | Browser checks against the built app (run `npm run build` first) |
 | `npm run check` | lint + typecheck + tests + build |
 
-`npm test` includes bots that play the games: a careful and a sloppy Woodpile player (to check the star curve), a lawn-mowing bot that must finish every lawn in time, a cat-herding autopilot, and homestead checks that every station, chore, ornament and hunt item is reachable on foot.
+`npm test` also covers the Christmas dates, the family round's turn order and scorecard, and the map labels. It includes bots that play the games: a careful and a sloppy Woodpile player (to check the star curve), a lawn-mowing bot that must finish every lawn in time, a cat-herding autopilot, and homestead checks that every station, chore, ornament and hunt item is reachable on foot.
 
-`test:e2e` uses Playwright's Chromium with iPhone 13 portrait and landscape profiles (touch enabled). It walks through the title, explorer picker, homestead, board, map travel, the station prompt and intro card, Yard Boss (driving, pause, restart, quit), Kitten Cowgirl, finishing a Woodpile round, results, Morning Rounds, the treasure hunt, persistence across a reload, page scrolling, console errors and network requests. Screenshots go to `test-results/`. If Playwright's browser isn't installed, run `npx playwright install chromium` first.
+`test:e2e` uses Playwright's Chromium with iPhone 13 portrait and landscape profiles (touch enabled). It walks through the gift tag and first-launch picker (on a pinned Christmas Day in portrait, and a pinned July day in landscape), the title, explorer picker, homestead, board, map travel, the station prompt and intro card, Yard Boss (driving, pause, restart, quit), Kitten Cowgirl, finishing a Woodpile round, results, a full two-player family round of Putt-Putt, Morning Rounds, the treasure hunt, persistence across a reload, page scrolling, console errors and network requests (only the usage counter may leave the device, and the test answers it locally so runs are not counted). Screenshots go to `test-results/`. If Playwright's browser isn't installed, run `npx playwright install chromium` first, or set `PW_CHROMIUM` to the path of a Chromium you already have.
 
 Debug views: `?overview` shows the whole map on one screen.
 
@@ -103,13 +113,13 @@ To add it to an iPhone Home Screen: open the link in Safari, then Share > Add to
 src/
   main.ts               app shell: title, homestead, menus, results, the main loop
   app/                  scene adapters (kittenScene, mowerScene, woodScene), HUD, hero art, map screen
-  content/              cast.ts (the family and animals), activities.ts (games, challenges, rewards), rides.ts (the five rides)
+  content/              cast.ts (the family, animals and gift tag), activities.ts (games, challenges, rewards), rides.ts (the five rides), season.ts (Christmas dates)
   core/                 math, save.ts (local persistence)
   hub/                  homestead.ts (explore sim: NPCs, dogs, donkeys, cats, missions), hubView.ts, missions.ts
   games/kitten/         Kitten Cowgirl simulation, cat AI, renderer
   games/mower/          Yard Boss simulation, levels, renderer
   games/woodpile/       Woodpile simulation and side-view renderer
-  games/putt/           Putt-Putt simulation and renderer
+  games/putt/           Putt-Putt simulation and renderer; party.ts is the pass-the-phone family round
   games/puzzle/         Barn Puzzles: Hay Loft and Water Line boards, solver, renderer
   render/               worldView.ts (shared map renderer), terrain, sprites, people, animals, vehicles
   world/                the map (ranch.ts), collision, navigation grid, shared world

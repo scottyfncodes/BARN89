@@ -47,9 +47,12 @@ export interface SaveData {
   seen: string[];
   /** Names the family picked for the barn cats and Grandpa's chihuahuas, by animal id. */
   names: Record<string, string>;
+  /** Pass-the-phone Putt-Putt rounds won outright on this device, by family member. */
+  familyWins: Record<string, number>;
 }
 
 const KEY = 'barn89.save.v1';
+const FAMILY_IDS: string[] = ['megan', 'jason', 'jay', 'natalie', 'grandpa'];
 
 export function freshSave(): SaveData {
   return {
@@ -69,6 +72,7 @@ export function freshSave(): SaveData {
     cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false },
     seen: [],
     names: {},
+    familyWins: {},
   };
 }
 
@@ -102,7 +106,7 @@ export function normalize(raw: unknown): SaveData {
   };
   return {
     v: 1,
-    explorer: typeof r.explorer === 'string' && ['megan', 'jason', 'jay', 'natalie', 'grandpa'].includes(r.explorer) ? r.explorer : base.explorer,
+    explorer: typeof r.explorer === 'string' && FAMILY_IDS.includes(r.explorer) ? (r.explorer as FamilyId) : base.explorer,
     sound: typeof r.sound === 'boolean' ? r.sound : true,
     stars: rec(r.stars),
     best: rec(r.best),
@@ -118,6 +122,7 @@ export function normalize(raw: unknown): SaveData {
     cosmetics: { ...base.cosmetics, ...(r.cosmetics && typeof r.cosmetics === 'object' ? r.cosmetics : {}) },
     seen: arr(r.seen),
     names: cleanNames(r.names),
+    familyWins: Object.fromEntries(Object.entries(rec(r.familyWins)).filter(([id, n]) => FAMILY_IDS.includes(id) && n > 0)),
   };
 }
 

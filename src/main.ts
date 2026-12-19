@@ -7,10 +7,12 @@ import { Hud } from './app/hud';
 import { paintMap, type MapHit } from './app/mapScreen';
 import { MowerScene } from './app/mowerScene';
 import type { GameScene, SceneContext, SceneResult } from './app/scene';
+import { PuttPartyScene } from './app/puttPartyScene';
 import { PuttScene } from './app/puttScene';
 import { PuzzleScene } from './app/puzzleScene';
 import { PUZZLE_ROUNDS } from './games/puzzle/puzzle';
 import { WoodScene } from './app/woodScene';
+import { joinRounds } from './games/putt/party';
 import { PUTT_ROUNDS } from './games/putt/putt';
 import { Sfx } from './audio/sfx';
 import {
@@ -20,6 +22,8 @@ import {
   ALL_CHALLENGES,
   CAT_COUNT,
   challenge as challengeDef,
+  FAMILY_ROUND_TIE,
+  FAMILY_ROUND_WINS,
   HOWTO,
   isUnlocked,
   MAX_STARS,
@@ -33,7 +37,8 @@ import {
   type GameId,
 } from './content/activities';
 import { RIDES, rideForRace, rideOf, type RideId } from './content/rides';
-import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, type FamilyId, type HatKind } from './content/cast';
+import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, type FamilyId, type HatKind } from './content/cast';
+import { christmasSeason, christmasSwitch } from './content/season';
 import { SaveStore } from './core/save';
 import { BARN_PLAN_LABEL, BARN_PLAN_SIGN, sundayScript, type Beat } from './content/sunday';
 import { PERSONALITIES } from './games/kitten/kittenTypes';
@@ -124,7 +129,16 @@ function explorerHat(): HatKind | undefined {
   return r && rewardUnlocked(store.data, r) ? h : undefined;
 }
 
+/** Christmas comes out on its own in December and packs itself away after Epiphany. */
+function keepChristmas(): void {
+  const change = christmasSwitch(store.data.seen);
+  if (!change) return;
+  store.data.cosmetics.holiday = change.on;
+  store.addTo('seen', change.note);
+}
+
 function applyLook(): void {
+  keepChristmas();
   grantRides();
   const u = unlockedRewards(store.data);
   const c = store.data.cosmetics;
@@ -239,7 +253,7 @@ document.addEventListener('dblclick', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- Screens ---------------------------------------------------------------------------------
-const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names'];
+const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'gift', 'party', 'turn', 'card'];
 
 function syncScreens(): void {
   document.body.dataset.scene = mode === 'game' && game instanceof WoodScene ? 'woodpile' : mode;
@@ -277,8 +291,11 @@ function open(id: string): void {
   else if (id === 'who') buildWho();
   else if (id === 'herd') buildRoster();
   else if (id === 'names') buildNames();
+  else if (id === 'party') buildParty();
   else if (id === 'menu') $('menu-sub').textContent = `${totalStars(store.data)} of ${MAX_STARS} stars · ${store.data.ornaments.length} of ${ORNAMENT_COUNT} ornaments`;
   syncScreens();
+  // A screen opens at its top, however far down it was scrolled the last time it was up.
+  $(id).querySelector('.scrollable')?.scrollTo(0, 0);
 }
 
 function close(): void {
@@ -365,15 +382,24 @@ $('who-btn').addEventListener('click', () => {
   open('who');
 });
 
+/** The first time the game is opened on a device, the picker asks who is holding it. */
+let whoFirst = false;
+let whoPicked = false;
+
 function buildWho(): void {
+  $('who-title').textContent = whoFirst ? "Who's opening this?" : "Who's exploring?";
+  $('who-sub').textContent = whoFirst ? 'Pick yourself. You can swap any time.' : 'Pick anyone. Everybody else will be out on the homestead.';
+  $('who-done').textContent = whoFirst ? "That's me" : 'Done';
+  $<HTMLButtonElement>('who-done').disabled = whoFirst && !whoPicked;
   const ul = $('who-list');
   ul.innerHTML = '';
   for (const id of FAMILY_ORDER) {
     const m = FAMILY[id];
     const li = document.createElement('li');
     const b = document.createElement('button');
-    b.className = 'who-item' + (store.data.explorer === id ? ' on' : '');
-    b.setAttribute('aria-pressed', String(store.data.explorer === id));
+    const on = store.data.explorer === id && (!whoFirst || whoPicked);
+    b.className = 'who-item' + (on ? ' on' : '');
+    b.setAttribute('aria-pressed', String(on));
     const c = document.createElement('canvas');
     b.append(c);
     const t = document.createElement('span');
@@ -382,6 +408,7 @@ function buildWho(): void {
     b.addEventListener('click', () => {
       sfx.click();
       setExplorer(id);
+      whoPicked = true;
       buildWho();
     });
     li.append(b);
@@ -399,7 +426,57 @@ function setExplorer(id: FamilyId): void {
 }
 $('who-done').addEventListener('click', () => {
   sfx.click();
-  close();
+  if (!whoFirst) {
+    close();
+    return;
+  }
+  // The present is open: on to the title, as whoever is holding the phone.
+  whoFirst = false;
+  store.addTo('seen', 'gift');
+  closeAll();
+});
+
+// --- The present this game arrives in --------------------------------------------------------
+/** True while it is being opened for the first time (after that it is just a tag to read again). */
+let giftFirst = false;
+
+function openGift(first: boolean): void {
+  giftFirst = first;
+  $('gift-to').textContent = GIFT.to;
+  $('gift-from').textContent = GIFT.from;
+  $('gift-title').textContent = christmasSeason() ? GIFT.merry : GIFT.anytime;
+  $('gift-note').textContent = GIFT.note;
+  $('gift-open').textContent = first ? 'Open it' : 'Close';
+  $('gift').classList.remove('opening');
+  open('gift');
+}
+
+$('gift-open').addEventListener('click', () => {
+  sfx.unlock();
+  const el = $('gift');
+  if (el.classList.contains('opening')) return;
+  if (!giftFirst) {
+    sfx.click();
+    close();
+    return;
+  }
+  sfx.discover();
+  const next = () => {
+    stack.length = 0;
+    whoFirst = true;
+    whoPicked = false;
+    open('who');
+  };
+  if (reducedMotion) next();
+  else {
+    // The lid comes off, then the question of whose present it is.
+    el.classList.add('opening');
+    setTimeout(next, 560);
+  }
+});
+$('menu-gift').addEventListener('click', () => {
+  sfx.click();
+  openGift(false);
 });
 
 // --- Homestead -------------------------------------------------------------------------------
@@ -414,7 +491,8 @@ function enterHub(): void {
   syncScreens();
   if (!store.data.seen.includes('welcome')) {
     store.addTo('seen', 'welcome');
-    toast.show('<b>Welcome to Barn 89!</b>Walk up to anyone in a glowing ring to play with them.', 5);
+    const name = FAMILY[store.data.explorer].name;
+    toast.show(`<b>${christmasSeason() ? `Merry Christmas, ${name}!` : `Welcome to Barn 89, ${name}!`}</b>Walk up to anyone in a glowing ring to play with them.`, 5);
   }
 }
 
@@ -925,6 +1003,7 @@ function buildBoard(): void {
     `<li><b>${s.pets.length}/${CAT_COUNT}</b> barn cats petted</li>`,
     `<li><b>${s.discoveries.length}/${shared.map.discoveries.length}</b> places discovered</li>`,
     `<li><b>${s.fetches}</b> fetches · <b>${s.carrots}</b> carrots for the donkeys</li>`,
+    ...(familyTally() ? [`<li><b>Family rounds won</b> ${familyTally()}</li>`] : []),
     `<li><b>Sunday at the Barn</b> ${s.barnPlan ? `Next chapter: ${BARN_PLAN_LABEL[s.barnPlan].toLowerCase()}.` : 'Pull up a chair at the long table under the string lights, whenever you like.'}</li>`,
   ].join('');
 }
@@ -968,7 +1047,10 @@ function buildRewards(): void {
       else if (r.id === 'evening' || r.id === 'holiday') control = `<button class="toggle ${c[r.id] ? 'on' : ''}" data-flag="${r.id}">${c[r.id] ? 'On' : 'Off'}</button>`;
       else control = '<span class="have">Done</span>';
     }
-    li.innerHTML = `<div><b>${r.name}</b><small>${got ? r.desc : r.how === 'hunt' ? "Finish Grandpa's Treasure Hunt." : r.desc}</small></div>${got ? control : `<span class="need">${need}</span>`}`;
+    // In December the lights are out for everyone; the stars are what keep them all year.
+    const seasonal = r.id === 'holiday' && r.stars !== undefined && stars < r.stars && christmasSeason();
+    const desc = seasonal ? `${r.desc} Out for Christmas. ${r.stars} stars keeps them all year.` : r.desc;
+    li.innerHTML = `<div><b>${r.name}</b><small>${got ? desc : r.how === 'hunt' ? "Finish Grandpa's Treasure Hunt." : desc}</small></div>${got ? control : `<span class="need">${need}</span>`}`;
     ul.append(li);
   }
   ul.querySelectorAll<HTMLElement>('[data-hat]').forEach((b) =>
@@ -1008,7 +1090,7 @@ function openMap(): void {
   const panel = cv.parentElement!;
   const maxW = Math.min(Math.max(200, panel.clientWidth - 36), 560);
   const maxH = Math.max(200, window.innerHeight - 230);
-  mapHits = paintMap(cv, shared.map, { x: hub.player.x, y: hub.player.y, who: hub.explorer }, maxW, maxH, (id) => hub.stationPos(activity(id)), (id) => id === 'race' && !hub.raceOpen);
+  mapHits = paintMap(cv, shared.map, { x: hub.player.x, y: hub.player.y }, maxW, maxH, (id) => hub.stationPos(activity(id)), (id) => id === 'race' && !hub.raceOpen);
 }
 $('map-canvas').addEventListener('click', (e) => {
   const r = (e.target as HTMLElement).getBoundingClientRect();
@@ -1046,6 +1128,7 @@ function openIntro(id: GameId): void {
   buildIntroChallenges();
   $('intro-howto').innerHTML = HOWTO[id].map((l) => `<li>${l}</li>`).join('');
   show($('intro-extra'), id === 'kitten');
+  show($('intro-party'), id === 'putt');
   $('intro-start').textContent = id === 'hunt' && store.data.hunt.found.length && !store.data.hunt.done ? 'Keep looking' : 'Start';
   if (top() !== 'intro') open('intro');
 }
@@ -1084,6 +1167,10 @@ $('intro-close').addEventListener('click', () => {
 $('intro-extra').addEventListener('click', () => {
   sfx.click();
   open('herd');
+});
+$('intro-party').addEventListener('click', () => {
+  sfx.click();
+  open('party');
 });
 $('herd-close').addEventListener('click', () => {
   sfx.click();
@@ -1218,6 +1305,199 @@ function makeScene(id: string): GameScene | null {
 
 let currentChallenge = '';
 
+// --- Family round: pass-the-phone Putt-Putt --------------------------------------------------
+// Free play for everyone in the room. It never touches the solo stars; outright wins are tallied.
+const PARTY_COURSES = [
+  ...PUTT_ROUNDS.map((r) => ({ id: r.id, name: r.name, blurb: challengeDef(r.id).blurb, round: r })),
+  { id: 'putt-all', name: 'The Full Six', blurb: 'Both courses, back to back.', round: joinRounds('putt-all', 'The Full Six', PUTT_ROUNDS) },
+];
+/** Who is playing, in the order they tee off on the first hole. */
+let partyPlayers: FamilyId[] = [];
+let partyCourse = PARTY_COURSES[0].id;
+
+function familyTally(): string {
+  const w = store.data.familyWins;
+  return FAMILY_ORDER.filter((id) => w[id])
+    .sort((a, b) => w[b] - w[a])
+    .map((id) => `${FAMILY[id].name} ${w[id]}`)
+    .join(' · ');
+}
+
+function buildParty(): void {
+  if (!partyPlayers.length) partyPlayers = [store.data.explorer];
+  const ul = $('party-who');
+  ul.innerHTML = '';
+  for (const id of FAMILY_ORDER) {
+    const m = FAMILY[id];
+    const at = partyPlayers.indexOf(id);
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.className = 'party-chip' + (at >= 0 ? ' on' : '');
+    b.setAttribute('aria-pressed', String(at >= 0));
+    b.setAttribute('aria-label', at >= 0 ? `${m.name}, teeing off number ${at + 1}` : `${m.name}, not playing`);
+    const c = document.createElement('canvas');
+    const name = document.createElement('span');
+    name.textContent = m.name;
+    b.append(c, name);
+    if (at >= 0) {
+      const n = document.createElement('i');
+      n.textContent = String(at + 1);
+      b.append(n);
+    }
+    b.addEventListener('click', () => {
+      sfx.click();
+      partyPlayers = at >= 0 ? partyPlayers.filter((x) => x !== id) : [...partyPlayers, id];
+      buildParty();
+    });
+    li.append(b);
+    ul.append(li);
+    paintPortrait(c, m.look);
+  }
+  const enough = partyPlayers.length >= 2;
+  $('party-order').textContent = enough ? `Teeing off: ${partyPlayers.map((id) => FAMILY[id].name).join(', then ')}.` : 'Tap at least two people. The numbers are the order you tee off.';
+  const box = $('party-course');
+  box.innerHTML = '';
+  for (const c of PARTY_COURSES) {
+    const b = document.createElement('button');
+    b.className = `chal-btn ${c.id === partyCourse ? 'on' : ''}`;
+    b.setAttribute('aria-pressed', String(c.id === partyCourse));
+    b.innerHTML = `<b>${c.name}</b><span>${c.round.holes.length} holes</span><small>${c.blurb}</small>`;
+    b.addEventListener('click', () => {
+      sfx.click();
+      partyCourse = c.id;
+      buildParty();
+    });
+    box.append(b);
+  }
+  $<HTMLButtonElement>('party-start').disabled = !enough;
+}
+
+$('party-start').addEventListener('click', () => {
+  sfx.unlock();
+  sfx.click();
+  if (partyPlayers.length < 2) return;
+  const course = PARTY_COURSES.find((c) => c.id === partyCourse) ?? PARTY_COURSES[0];
+  currentChallenge = 'putt-1';
+  if (mode === 'hub') returnSpot = { x: hub.player.x, y: hub.player.y };
+  stack.length = 0;
+  resultsUp = false;
+  paused = false;
+  cheerFor = null;
+  toast.clear();
+  reveal();
+  runScene(new PuttPartyScene(ctx, [...partyPlayers], course.round));
+});
+
+/** Show whatever the round is waiting on: the hand-over card, or the scorecard. */
+function partyScreens(scene: PuttPartyScene): void {
+  if (paused || stack.length) return;
+  const q = scene.party.prompt;
+  if (!q) return;
+  if (q.kind === 'turn') {
+    open('turn');
+    buildTurn(scene);
+  } else {
+    open('card');
+    buildCard(scene);
+  }
+}
+
+function buildTurn(scene: PuttPartyScene): void {
+  const p = scene.party;
+  const q = p.prompt;
+  if (q?.kind !== 'turn') return;
+  const who = FAMILY[p.players[q.player]];
+  const hole = p.holes[q.hole];
+  $('turn-title').textContent = `${who.name}, you're up`;
+  $('turn-sub').textContent = `Hole ${q.hole + 1} of ${p.holes.length}: ${hole.name}. Par ${hole.par}.`;
+  $('turn-note').textContent = `${q.honors ? 'Best on the last hole, so first on this tee. ' : ''}Pass the phone to ${who.name}.`;
+  paintPortrait($<HTMLCanvasElement>('turn-face'), who.look, { wave: true });
+}
+
+function buildCard(scene: PuttPartyScene): void {
+  const p = scene.party;
+  const q = p.prompt;
+  if (q?.kind !== 'card') return;
+  const totals = p.players.map((_, i) => p.total(i));
+  const lead = p.leaders();
+  const name = (i: number) => FAMILY[p.players[i]].name;
+  const names = lead.map(name);
+  const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+
+  if (q.last) {
+    const winner = lead.length === 1 ? p.players[lead[0]] : null;
+    if (!scene.recorded) {
+      scene.recorded = true;
+      sfx.victory();
+      if (winner) {
+        store.data.familyWins[winner] = (store.data.familyWins[winner] ?? 0) + 1;
+        store.save();
+      }
+    }
+    $('card-title').textContent = winner ? `${FAMILY[winner].name} wins!` : `${listed} tie`;
+    $('card-sub').textContent = winner ? FAMILY_ROUND_WINS[winner] : FAMILY_ROUND_TIE;
+  } else {
+    const next = p.holes[q.hole + 1];
+    const margin = Math.min(...totals.filter((_, i) => !lead.includes(i))) - totals[lead[0]];
+    const standing = lead.length === p.players.length ? 'All level.' : lead.length === 1 ? `${names[0]} leads by ${margin}.` : `${listed} share the lead.`;
+    $('card-title').textContent = `After hole ${q.hole + 1}`;
+    $('card-sub').textContent = `${standing} Next: ${next.name}.`;
+  }
+
+  // The card: holes across, players down. Under par is circled, the way a real scorecard does it.
+  const rows = p.players.map((_, i) => i);
+  if (q.last) rows.sort((a, b) => totals[a] - totals[b]);
+  const head = `<tr><th scope="col">Hole</th>${p.holes.map((_, i) => `<th scope="col">${i + 1}</th>`).join('')}<th scope="col">Total</th></tr>`;
+  const par = `<tr class="par"><th scope="row">Par</th>${p.holes.map((h) => `<td>${h.par}</td>`).join('')}<td>${p.holes.reduce((n, h) => n + h.par, 0)}</td></tr>`;
+  const body = rows
+    .map((i) => {
+      const cells = p.holes
+        .map((h, k) => {
+          const st = p.card[i][k];
+          if (st === undefined) return '<td></td>';
+          return `<td>${st < h.par ? `<i class="${st === 1 ? 'ace' : 'under'}">${st}</i>` : st}</td>`;
+        })
+        .join('');
+      return `<tr class="${lead.includes(i) ? 'lead' : ''}"><th scope="row"><canvas data-who="${p.players[i]}" aria-hidden="true"></canvas><span>${name(i)}</span></th>${cells}<td class="tot">${totals[i]}</td></tr>`;
+    })
+    .join('');
+  const table = $('card-table');
+  table.innerHTML = `<thead>${head}${par}</thead><tbody>${body}</tbody>`;
+  table.classList.toggle('compact', p.holes.length > 4);
+  table.querySelectorAll<HTMLCanvasElement>('canvas').forEach((c) => paintPortrait(c, FAMILY[c.dataset.who as FamilyId].look));
+
+  const tally = familyTally();
+  show($('card-wins'), q.last && !!tally);
+  $('card-wins').textContent = `Family rounds won on this phone: ${tally}`;
+  $('card-next').textContent = q.last ? 'Play again' : `On to hole ${q.hole + 2}`;
+  show($('card-players'), q.last);
+  $('card-home').textContent = q.last ? 'Back outside' : 'End the round here';
+}
+
+$('turn-go').addEventListener('click', () => {
+  sfx.click();
+  if (game instanceof PuttPartyScene) game.party.acknowledge();
+  close();
+});
+$('card-next').addEventListener('click', () => {
+  sfx.click();
+  if (game instanceof PuttPartyScene) {
+    const q = game.party.prompt;
+    if (q?.kind === 'card' && q.last) game.restart();
+    else game.party.acknowledge();
+  }
+  close();
+});
+$('card-players').addEventListener('click', () => {
+  sfx.click();
+  leaveGame();
+  open('party');
+});
+$('card-home').addEventListener('click', () => {
+  sfx.click();
+  leaveGame();
+});
+
 function startChallenge(id: string): void {
   const c = challengeDef(id);
   if (!isUnlocked(store.data, id)) return;
@@ -1256,11 +1536,16 @@ function startChallenge(id: string): void {
     hubView.snap();
     return;
   }
+  runScene(makeScene(id)!);
+}
+
+/** Hand the screen over to a minigame. */
+function runScene(scene: GameScene): void {
   game?.exit();
-  game = makeScene(id);
+  game = scene;
   mode = 'game';
   syncScreens();
-  game!.enter({ cosmetics: store.data.cosmetics, decor: decor(), insetTop: insetTop() });
+  scene.enter({ cosmetics: store.data.cosmetics, decor: decor(), insetTop: insetTop() });
   resize();
   acc = 0;
   last = performance.now();
@@ -1448,6 +1733,7 @@ function frame(now: number): void {
       if (game.isComplete()) showResults(game.challenge, game.result());
     }
     game.frame(dt, running ? acc / STEP : 1, !running && !resultsUp);
+    if (game instanceof PuttPartyScene) partyScreens(game);
   } else if (mode === 'hub') {
     hubFrame(dt);
   } else {
@@ -1469,7 +1755,7 @@ if (hubView.overview) {
   mode = 'hub';
   syncScreens();
   show($('hub-hud'), false);
-}
+} else if (!store.data.seen.includes('gift')) openGift(true);
 requestAnimationFrame(frame);
 
 // Test/debug hook for automated browser checks. Harmless for players.

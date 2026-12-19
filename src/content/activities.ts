@@ -1,6 +1,7 @@
 import type { SaveData } from '../core/save';
 import type { FamilyId, HatKind } from './cast';
 import { RIDE_IDS, RIDES, rideForRace, type RideId } from './rides';
+import { christmasSeason } from './season';
 
 export type GameId = 'kitten' | 'mower' | 'woodpile' | 'rounds' | 'hunt' | 'race' | 'putt' | 'puzzle';
 
@@ -175,6 +176,16 @@ export const HOWTO: Record<GameId, string[]> = {
   ],
 };
 
+/** The line under "{name} wins!" when someone takes a family round of Putt-Putt outright. */
+export const FAMILY_ROUND_WINS: Record<FamilyId, string> = {
+  megan: 'She would like it noted that she also made breakfast.',
+  jason: 'He is being very calm about it. Suspiciously calm.',
+  jay: 'He has already asked for a rematch, to make it official.',
+  natalie: 'The cats never doubted her.',
+  grandpa: 'He has been practising, and he will mention it.',
+};
+export const FAMILY_ROUND_TIE = 'Settle it with one more round, or over pie.';
+
 export const ALL_CHALLENGES: Challenge[] = ACTIVITIES.flatMap((a) => a.challenges);
 
 export function activity(id: GameId): Activity {
@@ -259,7 +270,9 @@ export { RIDE_IDS };
 export const ORNAMENT_COUNT = 8;
 export const CAT_COUNT = 8;
 
-export function rewardUnlocked(s: SaveData, r: Reward): boolean {
+export function rewardUnlocked(s: SaveData, r: Reward, now: Date = new Date()): boolean {
+  // Christmas comes to everyone in December, stars or no stars.
+  if (r.id === 'holiday' && christmasSeason(now)) return true;
   if (r.stars !== undefined) return totalStars(s) >= r.stars;
   if (r.how === 'pets') return s.pets.length >= CAT_COUNT;
   if (r.how === 'hunt') return s.hunt.done;
@@ -267,6 +280,6 @@ export function rewardUnlocked(s: SaveData, r: Reward): boolean {
   return false;
 }
 
-export function unlockedRewards(s: SaveData): Set<string> {
-  return new Set(REWARDS.filter((r) => rewardUnlocked(s, r)).map((r) => r.id));
+export function unlockedRewards(s: SaveData, now: Date = new Date()): Set<string> {
+  return new Set(REWARDS.filter((r) => rewardUnlocked(s, r, now)).map((r) => r.id));
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_LABELS } from '../src/app/mapScreen';
 import { createRanchMap, EAST_FENCE } from '../src/world/ranch';
 
 /**
@@ -64,6 +65,19 @@ describe('ranch layout matches the aerial photo', () => {
     const corral = map.pens.find((p) => p.id === 'corral')!;
     expect(near(roundPen, [590, 895], 80)).toBe(true);
     expect(near(corral, [670, 1255], 80)).toBe(true);
+  });
+
+  it('labels the paper map where each place really is', () => {
+    const label = (text: string) => MAP_LABELS.find((l) => l.text === text)!;
+    const pen = (id: string) => map.pens.find((p) => p.id === id)!;
+    const by = (text: string, at: { x: number; y: number }, tol: number) => Math.hypot(label(text).x - at.x, label(text).y - at.y) < tol;
+    // The chickens moved from the north-west corner to the run beside the main house; the label goes with them.
+    expect(by('Chickens', pen('chickens'), 160)).toBe(true);
+    expect(by('Donkeys', pen('roundPen'), 120)).toBe(true);
+    expect(by('Corral', pen('corral'), 220)).toBe(true);
+    expect(by('Barn 89', centre(building('barn89')), 220)).toBe(true);
+    expect(by('Stable', centre(building('stable')), 160)).toBe(true);
+    expect(by('Main House', centre(building('mainHouse')), 260)).toBe(true);
   });
 
   it('runs the highway beyond the east fence', () => {

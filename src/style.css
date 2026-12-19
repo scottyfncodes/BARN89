@@ -189,6 +189,20 @@ button {
 .stat .dot {
   opacity: 0.4;
 }
+/* On a narrow phone the stat pill gives way first, so the pause button never leaves the screen. */
+#hud .hud-left,
+#hud .round-btn {
+  flex: none;
+}
+#hud .hud-right,
+#hud .stat {
+  min-width: 0;
+}
+#time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .round-btn {
   pointer-events: auto;
   width: 44px;
@@ -1530,4 +1544,341 @@ body[data-scene='woodpile'] #hint {
 .big-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.block-btn {
+  display: block;
+  width: 100%;
+  margin: 0 0 4px;
+}
+
+/* ---------- The present this game arrives in (first launch) ---------- */
+.gift-screen {
+  background: radial-gradient(ellipse at center, rgba(40, 30, 10, 0.4), rgba(40, 30, 10, 0.72));
+}
+.gift {
+  width: min(100%, 372px);
+  max-height: 100%;
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: grid;
+  justify-items: center;
+  padding: 6px 10px 12px;
+}
+.present {
+  width: 220px;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.present .lid {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.gift-tag {
+  position: relative;
+  width: 100%;
+  margin-top: -30px;
+  padding: 36px 20px 16px;
+  background: #f1dcae;
+  background-image: repeating-linear-gradient(0deg, rgba(154, 107, 66, 0.07) 0 2px, transparent 2px 6px);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 7px 0 rgba(59, 42, 32, 0.4), 0 18px 34px rgba(0, 0, 0, 0.25);
+  text-align: left;
+  transform: rotate(-1.5deg);
+}
+/* Baker's twine from the punched hole up under the lid. */
+.gift-tag::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -42px;
+  width: 4px;
+  height: 58px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(-35deg, var(--red) 0 4px, var(--paper) 4px 8px);
+  box-shadow: 0 0 0 1px rgba(59, 42, 32, 0.55);
+}
+.gift-tag::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: #5c4433;
+  box-shadow: 0 0 0 4px var(--paper), 0 0 0 6.5px var(--ink);
+}
+.tag-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  padding-bottom: 5px;
+  border-bottom: 2px dashed rgba(59, 42, 32, 0.28);
+}
+.tag-line span {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7a5536;
+}
+.tag-line b {
+  font-family: var(--display);
+  font-size: 19px;
+}
+.gift-tag h2 {
+  margin: 14px 0 6px;
+  font-family: var(--display);
+  font-size: 31px;
+  line-height: 1.1;
+  color: var(--red);
+  text-wrap: balance;
+}
+.tag-note {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.tag-from {
+  justify-content: flex-end;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.gift .big-btn {
+  margin-top: 22px;
+}
+/* A phone held sideways: a smaller parcel and a wider, shallower tag, so less of it is below the fold. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .gift {
+    width: min(100%, 540px);
+  }
+  .present {
+    width: 150px;
+  }
+  .gift-tag {
+    margin-top: -22px;
+    padding: 30px 20px 12px;
+  }
+  .gift-tag::before {
+    top: -34px;
+    height: 48px;
+  }
+  .gift-tag h2 {
+    margin: 8px 0 4px;
+    font-size: 26px;
+  }
+  .tag-note {
+    margin-bottom: 8px;
+  }
+  .gift .big-btn {
+    margin-top: 14px;
+  }
+}
+/* The one authored moment: the lid comes off. */
+.present .lid,
+.gift-tag,
+.gift .big-btn {
+  transition: transform 0.5s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.35s ease-out;
+}
+/* Let the lid leave the scroll box instead of being cropped by it. */
+.gift-screen.opening .gift {
+  overflow: visible;
+}
+.gift-screen.opening .lid {
+  transform: translate(-10px, -58px) rotate(-12deg);
+}
+.gift-screen.opening .gift-tag {
+  transform: rotate(-1.5deg) translateY(10px) scale(0.97);
+  opacity: 0;
+}
+.gift-screen.opening .big-btn {
+  opacity: 0;
+}
+
+/* ---------- Family round: pass-the-phone Putt-Putt ---------- */
+.party-who {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.party-chip {
+  position: relative;
+  width: 100%;
+  min-height: 78px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  padding: 6px 0 5px;
+  border-radius: 14px;
+  border: 2.5px solid rgba(59, 42, 32, 0.25);
+  background: var(--paper-2);
+  font-weight: 800;
+  font-size: clamp(11px, 3.3vw, 13px);
+}
+.party-chip.on {
+  border-color: var(--ink);
+  background: #fff3c4;
+  box-shadow: 0 3px 0 rgba(59, 42, 32, 0.3);
+}
+.party-chip canvas {
+  width: min(46px, calc(100% - 10px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f2dfb8;
+  border: 2px solid var(--ink);
+}
+.party-chip:not(.on) canvas {
+  opacity: 0.6;
+}
+.party-chip i {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--gold);
+  border: 2px solid var(--ink);
+  font-family: var(--display);
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1;
+}
+#party .note {
+  margin: 4px 0 10px;
+  text-align: left;
+  font-size: 13px;
+}
+#party .party-who {
+  padding-top: 6px;
+}
+.turn-panel canvas {
+  display: block;
+  width: 104px;
+  height: 104px;
+  margin: 6px auto 8px;
+  border-radius: 50%;
+  background: #f2dfb8;
+  border: 3px solid var(--ink);
+}
+.turn-panel .sub {
+  margin-bottom: 6px;
+}
+.turn-panel .note {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.scorecard {
+  width: 100%;
+  margin: 2px 0 6px;
+  border-collapse: collapse;
+  /* Even hole columns whether or not a hole has been played yet. */
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 15px;
+}
+.scorecard th,
+.scorecard td {
+  height: 40px;
+  padding: 3px 1px;
+  text-align: center;
+  border-bottom: 2px dashed rgba(59, 42, 32, 0.18);
+}
+.scorecard th:first-child {
+  width: 112px;
+  text-align: left;
+  padding-left: 4px;
+  white-space: nowrap;
+}
+.scorecard thead th:last-child {
+  width: 50px;
+}
+.scorecard thead th,
+.scorecard thead td {
+  height: 26px;
+  font-size: 12px;
+  color: #7a5536;
+}
+.scorecard tbody th {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 15px;
+}
+.scorecard canvas {
+  width: 30px;
+  height: 30px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #f2dfb8;
+  border: 2px solid var(--ink);
+}
+.scorecard th span {
+  vertical-align: middle;
+}
+.scorecard i {
+  display: inline-grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  font-style: normal;
+  line-height: 1;
+}
+.scorecard i.ace {
+  background: var(--gold);
+}
+.scorecard .tot {
+  font-family: var(--display);
+  font-size: 19px;
+  color: var(--red);
+}
+.scorecard tr.lead {
+  background: #fff3c4;
+}
+/* Six holes across: the names carry the rows and the portraits step aside. */
+.scorecard.compact th:first-child {
+  width: 70px;
+}
+.scorecard.compact thead th:last-child {
+  width: 46px;
+}
+.scorecard.compact canvas {
+  display: none;
+}
+@media (max-width: 360px) {
+  .scorecard.compact i {
+    width: 22px;
+    height: 22px;
+  }
+}
+#card .note {
+  margin: 0 0 8px;
+}
+#card-wins {
+  margin: 0 0 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .present .lid,
+  .gift-tag,
+  .gift .big-btn {
+    transition: none;
+  }
 }

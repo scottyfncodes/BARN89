@@ -2,6 +2,7 @@
 // Usage: npm run build && npm run test:e2e
 // Starts `vite preview` on the built app, drives it with Playwright (touch-enabled iPhone
 // profiles), and saves screenshots to test-results/.
+// If Playwright can't find its own Chromium, point PW_CHROMIUM at one.
 import { mkdirSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
@@ -9,6 +10,11 @@ import { preview } from 'vite';
 const PORT = 4179;
 const BASE = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
+/** The usage counter in index.html: the one thing that may leave the device. */
+const ANALYTICS = 'https://haveanapp-pulse-collect.vercel.app/';
+/** Fixed calendar dates, so the seasonal parts behave the same on every run. */
+const CHRISTMAS_DAY = new Date(2026, 11, 25, 10);
+const JULY = new Date(2026, 6, 4, 10);
 mkdirSync(OUT, { recursive: true });
 
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
@@ -19,7 +25,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   await portrait();
   await landscape();
@@ -32,9 +38,13 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
 process.exit(failed.length ? 1 : 0);
 
-async function newPage(device) {
+async function newPage(device, today) {
   const ctx = await browser.newContext({ ...device });
   const page = await ctx.newPage();
+  // Only the date is pinned: timers and frames run as normal.
+  await page.clock.setFixedTime(today);
+  // Answer the usage counter here, so a test run is never counted as a visit.
+  await page.route(`${ANALYTICS}**`, (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   const errors = [];
   const external = [];
   const failedReq = [];
@@ -68,13 +78,49 @@ async function tap(page, sel) {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/** Plays the current family-round turn in `strokes` putts: nudges off the tee, then a tap-in. */
+async function holeOut(page, strokes) {
+  await tap(page, '#turn-go');
+  await page.evaluate(async (strokes) => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const party = window.__b89.game.party;
+    const g = party.game;
+    while (party.prompt === null) {
+      if (g.phase === 'aim') {
+        if (g.strokes < strokes - 1) g.putt(1, 0, 0.05);
+        else {
+          g.ball.x = g.hole.cup.x;
+          g.ball.y = g.hole.cup.y + 30;
+          g.putt(0, -1, 0.14);
+        }
+      }
+      await wait(40);
+    }
+  }, strokes);
+  await page.waitForTimeout(250);
+}
+
 async function portrait() {
-  const { page, ctx, errors, external, failedReq } = await newPage(devices['iPhone 13']);
+  const { page, ctx, errors, external, failedReq } = await newPage(devices['iPhone 13'], CHRISTMAS_DAY);
   await page.goto(BASE);
   await page.waitForTimeout(800);
   const vw = page.viewportSize().width;
 
-  check('title screen shows on load', await visible(page, '#title'));
+  // First launch is a present with a tag on it.
+  check('first launch shows the gift tag', await visible(page, '#gift'));
+  check('the tag says Merry Christmas in December', (await page.textContent('#gift-title')) === 'Merry Christmas');
+  check('the tag is addressed and signed', (await page.textContent('#gift-to')).length > 2 && (await page.textContent('#gift-from')).length > 2);
+  await page.screenshot({ path: `${OUT}/p-gift.png` });
+  await tap(page, '#gift-open');
+  await page.waitForTimeout(900);
+  check('opening it asks who is opening it', (await visible(page, '#who')) && (await page.textContent('#who-title')) === "Who's opening this?");
+  check('nobody is picked for them', await page.locator('#who-done').isDisabled());
+  await page.locator('.who-item').nth(3).click();
+  check('choosing Natalie saves the explorer', (await b89(page, () => window.__b89.store.data.explorer)) === 'natalie');
+  await tap(page, '#who-done');
+  await page.waitForTimeout(200);
+
+  check('title screen shows once the gift is open', (await visible(page, '#title')) && !(await visible(page, '#gift')));
   check('title shows Barn 89 logo', (await page.textContent('.logo')).replace(/\s+/g, '') === 'BARN89');
   await page.screenshot({ path: `${OUT}/p-title.png` });
 
@@ -90,6 +136,7 @@ async function portrait() {
   await page.waitForTimeout(600);
   check('explore enters the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
   check('homestead HUD visible', await visible(page, '#hub-hud'));
+  check('the Christmas lights are up without earning them', await b89(page, () => window.__b89.store.data.cosmetics.holiday === true && window.__b89.store.data.seen.includes('xmas-2026')));
   const p0 = await b89(page, () => ({ x: window.__b89.hub.player.x, y: window.__b89.hub.player.y }));
   await drag(page, vw / 2, 520, 0, 70, 900);
   const p1 = await b89(page, () => ({ x: window.__b89.hub.player.x, y: window.__b89.hub.player.y }));
@@ -193,6 +240,42 @@ async function portrait() {
   check('pulling back and letting go putts the ball up the hole', (putt1.strokes === 1 || putt1.card === 1) && putt1.y < ball0.y - 20, JSON.stringify(putt1));
   await page.screenshot({ path: `${OUT}/p-putt.png` });
 
+  // Family round: one phone, passed around. Started from Grandpa's intro card.
+  await tap(page, '#pause-btn');
+  await tap(page, '#quit-btn');
+  await b89(page, () => window.__b89.hub.teleport(1965, 785));
+  await page.waitForTimeout(400);
+  check("Grandpa's green offers Putt-Putt", (await b89(page, () => window.__b89.hub.nearStation?.id)) === 'putt');
+  await tap(page, '#prompt-go');
+  await page.click('#intro-party');
+  check('family round setup opens', await visible(page, '#party'));
+  check('one player is not a round', await page.locator('#party-start').isDisabled());
+  await page.locator('#party-who button').nth(2).click();
+  check('two players can tee off', await page.locator('#party-start').isEnabled());
+  await page.screenshot({ path: `${OUT}/p-party.png` });
+  await page.click('#party-start');
+  await page.waitForTimeout(600);
+  check('the first player is called up', (await visible(page, '#turn')) && (await page.textContent('#turn-title')).startsWith('Grandpa'));
+  await page.screenshot({ path: `${OUT}/p-turn.png` });
+  await holeOut(page, 2);
+  check('the phone goes to the next player', (await visible(page, '#turn')) && (await page.textContent('#turn-title')).startsWith('Jay'));
+  await holeOut(page, 3);
+  check('the scorecard comes up after the hole', (await visible(page, '#card')) && (await page.locator('#card-table tbody tr').count()) === 2);
+  await page.screenshot({ path: `${OUT}/p-card.png` });
+  for (let hole = 1; hole < 3; hole++) {
+    await page.click('#card-next');
+    await page.waitForTimeout(300);
+    await holeOut(page, 2);
+    await holeOut(page, 2);
+  }
+  check('the round ends with a winner', (await page.textContent('#card-title')) === 'Grandpa wins!');
+  check('the win goes on the family tally', (await b89(page, () => window.__b89.store.data.familyWins.grandpa)) === 1);
+  check('a family round never touches solo stars', (await b89(page, () => window.__b89.store.data.stars['putt-1'])) === undefined);
+  await page.screenshot({ path: `${OUT}/p-card-final.png` });
+  await page.click('#card-home');
+  await page.waitForTimeout(300);
+  check('the round ends back on the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
+
   // Barn Puzzles: drag a bale along its row, tap a pipe to turn it.
   await b89(page, () => window.__b89.startChallenge('puzzle-1'));
   await page.waitForTimeout(900);
@@ -251,21 +334,30 @@ async function portrait() {
   // Persistence across a reload.
   await page.reload();
   await page.waitForTimeout(600);
+  check('the gift is only unwrapped once', (await visible(page, '#title')) && !(await visible(page, '#gift')));
   check('progress survives a reload', (await b89(page, () => window.__b89.store.data.stars['woodpile-1'] ?? 0)) >= 1);
   check('explorer survives a reload', (await b89(page, () => window.__b89.store.data.explorer)) === 'grandpa');
 
   check('page never scrolls', (await page.evaluate(() => window.scrollY + document.documentElement.scrollTop)) === 0);
   check('no horizontal overflow', (await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-  check('no external network requests', external.length === 0, external.slice(0, 3).join(' '));
+  const stray = external.filter((u) => !u.startsWith(ANALYTICS));
+  check('nothing leaves the device but the usage counter', stray.length === 0, stray.slice(0, 3).join(' '));
   check('no failed requests', failedReq.length === 0, failedReq.slice(0, 3).join(' '));
   await ctx.close();
 }
 
 async function landscape() {
-  const { page, ctx, errors } = await newPage(devices['iPhone 13 landscape']);
+  const { page, ctx, errors } = await newPage(devices['iPhone 13 landscape'], JULY);
   await page.goto(BASE);
   await page.waitForTimeout(800);
+  await page.screenshot({ path: `${OUT}/l-gift.png` });
+  check('landscape: the tag drops the Christmas greeting out of season', (await page.textContent('#gift-title')) !== 'Merry Christmas');
+  await page.click('#gift-open');
+  await page.waitForTimeout(900);
+  await page.locator('.who-item').nth(1).click();
+  await page.click('#who-done');
+  await page.waitForTimeout(200);
   await page.screenshot({ path: `${OUT}/l-title.png` });
   const fits = await page.evaluate(() => {
     const r = document.querySelector('#title .panel').getBoundingClientRect();
@@ -274,6 +366,7 @@ async function landscape() {
   check('landscape: title card fits', fits);
   await page.click('#play-btn');
   await page.waitForTimeout(500);
+  check('landscape: no Christmas lights in July', await b89(page, () => window.__b89.store.data.cosmetics.holiday === false));
   await page.screenshot({ path: `${OUT}/l-hub.png` });
   for (const id of ['kitten-1', 'mower-1', 'woodpile-1', 'putt-1', 'puzzle-1']) {
     await b89(page, (c) => window.__b89.startChallenge(c), id);

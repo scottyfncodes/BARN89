@@ -1,20 +1,21 @@
 import { ACTIVITIES, type GameId } from '../content/activities';
-import { FAMILY, type FamilyId } from '../content/cast';
+import { FAMILY } from '../content/cast';
 import { C } from '../render/palette';
 import { drawPerson } from '../render/people';
 import type { RanchMap } from '../world/mapTypes';
+import { CHICKEN_RUN } from '../world/ranch';
 
-
-const LABELS: { text: string; x: number; y: number }[] = [
+/** Place names on the map, in world units. */
+export const MAP_LABELS: { text: string; x: number; y: number }[] = [
   { text: 'Main House', x: 760, y: 640 },
   { text: "Grandpa's", x: 1760, y: 380 },
   { text: 'Front Lawn', x: 1180, y: 300 },
-  { text: 'Barn 89', x: 1670, y: 2560 },
+  { text: 'Barn 89', x: 1620, y: 2385 },
   { text: 'Stable', x: 1680, y: 2050 },
   { text: 'Arena', x: 1720, y: 1740 },
   { text: 'Donkeys', x: 1180, y: 1790 },
   { text: 'Corral', x: 1300, y: 2700 },
-  { text: 'Chickens', x: 400, y: 190 },
+  { text: 'Chickens', x: CHICKEN_RUN.x, y: CHICKEN_RUN.y - CHICKEN_RUN.r - 40 },
   { text: 'Woodshed', x: 505, y: 1120 },
   { text: 'Creek', x: 420, y: 2500 },
 ];
@@ -30,7 +31,7 @@ export interface MapHit {
 export function paintMap(
   canvas: HTMLCanvasElement,
   map: RanchMap,
-  me: { x: number; y: number; who: FamilyId },
+  me: { x: number; y: number },
   maxW: number,
   maxH: number,
   /** Where each activity's person is right now (defaults to their usual spot). */
@@ -121,7 +122,7 @@ export function paintMap(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${Math.round(12 / s)}px ui-rounded, system-ui, sans-serif`;
-  for (const l of LABELS) {
+  for (const l of MAP_LABELS) {
     ctx.lineWidth = 5 / s;
     ctx.strokeStyle = 'rgba(255,248,233,0.95)';
     ctx.strokeText(l.text, l.x, l.y);
@@ -155,11 +156,17 @@ export function paintMap(
     hits.push({ id: a.id, x: x * s, y: y * s, r: 30 });
   }
   // You are here.
+  // Always barn red in a cream ring with an ink edge, so it reads on grass, on sand and on top of a
+  // portrait marker, whoever is exploring.
   ctx.beginPath();
-  ctx.arc(me.x, me.y, 14 / s, 0, Math.PI * 2);
-  ctx.fillStyle = FAMILY[me.who].look.shirt;
+  ctx.arc(me.x, me.y, 15.5 / s, 0, Math.PI * 2);
+  ctx.fillStyle = C.ink;
   ctx.fill();
-  ctx.lineWidth = 4 / s;
+  ctx.beginPath();
+  ctx.arc(me.x, me.y, 12 / s, 0, Math.PI * 2);
+  ctx.fillStyle = C.barnRed;
+  ctx.fill();
+  ctx.lineWidth = 3.5 / s;
   ctx.strokeStyle = '#fff8e9';
   ctx.stroke();
   ctx.font = `900 ${Math.round(13 / s)}px ui-rounded, system-ui, sans-serif`;

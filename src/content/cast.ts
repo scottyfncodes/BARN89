@@ -187,3 +187,15 @@ export const DONKEYS: DonkeyDef[] = [
   { id: 'yoda', name: 'Yoda', coat: '#a58f74', dark: '#5c4c3d', blurb: 'Big ears, old soul. Decides for himself when it is carrot time.' },
   { id: 'chewy', name: 'Chewy', coat: '#867664', dark: '#4e4237', blurb: 'Loud, shaggy, and always first to the gate.' },
 ];
+
+/**
+ * The gift tag on the present that opens the game the first time on each device. `merry` is the
+ * heading from the first of December through January 6; `anytime` is used the rest of the year.
+ */
+export const GIFT = {
+  to: 'Everyone at Barn 89',
+  from: 'Uncle Scotty',
+  merry: 'Merry Christmas',
+  anytime: 'For all of you',
+  note: 'I made you a small version of your place. Everyone is in it, the donkeys included. Go find yourselves.',
+};
