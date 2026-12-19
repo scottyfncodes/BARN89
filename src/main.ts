@@ -12,6 +12,7 @@ import { PuttScene } from './app/puttScene';
 import { PuzzleScene } from './app/puzzleScene';
 import { PUZZLE_ROUNDS } from './games/puzzle/puzzle';
 import { WoodScene } from './app/woodScene';
+import { WorkshopScene } from './app/workshopScene';
 import { joinRounds } from './games/putt/party';
 import { PUTT_ROUNDS } from './games/putt/putt';
 import { Sfx } from './audio/sfx';
@@ -37,9 +38,13 @@ import {
   type GameId,
 } from './content/activities';
 import { RIDES, rideForRace, rideOf, type RideId } from './content/rides';
+import { PIECES } from './content/blueStar';
+import { greeting, PERKS } from './content/explorers';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, type FamilyId, type HatKind } from './content/cast';
-import { christmasSeason, christmasSwitch } from './content/season';
 import { SaveStore } from './core/save';
+import { clockNow, seasonAt } from './content/seasons';
+import { fillPages, PAGES, prettyDay, type PageDef } from './content/scrapbook';
+import { paintPage } from './app/scrapbookView';
 import { BARN_PLAN_LABEL, BARN_PLAN_SIGN, sundayScript, type Beat } from './content/sunday';
 import { PERSONALITIES } from './games/kitten/kittenTypes';
 import { LEVELS } from './games/kitten/levels';
@@ -47,7 +52,10 @@ import { MOW_LEVELS } from './games/mower/levels';
 import { WOOD_ROUNDS } from './games/woodpile/woodpile';
 import { Homestead, LONG_TABLE, type HubEvent } from './hub/homestead';
 import { HubView } from './hub/hubView';
-import { HUNT_ITEMS, LOCKBOX_CODE, RACE_GATES, RACE_LAPS, ROUNDS_TASKS } from './hub/missions';
+import { BARREL_STAR_TIMES, BARRELS, HUNT_ITEMS, LOCKBOX_CODE, RACE_GATES, RACE_LAPS, ROUNDS_TASKS, SEEK_ROUNDS, SEEK_STAR_TIMES, SNIFF_COST } from './hub/missions';
+import { beaten, beatenCount, hatDayReady, hatDayScript, HAT_ORDER, PRIMARY_GAME, SILLY_HAT_NAME, type HatBeat } from './content/hatday';
+import { SPECIES, SPECIES_COUNT, species } from './content/wildlife';
+import { paintSpecies } from './render/wildlife';
 import { drawDog, drawDonkey } from './render/animals';
 import { drawKittenFigure } from './render/characters';
 import { cleanName, NAME_MAX, NAMEABLE, NAMED_BY_FAMILY, nameFor } from './content/names';
@@ -75,6 +83,7 @@ const hub = new Homestead(shared, {
   ornaments: store.data.ornaments,
   discoveries: store.data.discoveries,
   huntFound: store.data.hunt.found,
+  wildlife: store.data.wildlife,
 });
 const hubView = new HubView(canvas, hub);
 hubView.overview = new URLSearchParams(location.search).has('overview');
@@ -108,17 +117,26 @@ let returnSpot: { x: number; y: number } | null = null;
 /** Whose game was just played well enough to earn a star (they're pleased about it). */
 let cheerFor: FamilyId | null = null;
 const dial = [0, 0];
+/** The Hat Day scene is playing (hats go on one at a time, so applyLook leaves them be). */
+let hatDayRunning = false;
+/** Seconds until the coyotes next tune up (evenings only). */
+let coyoteT = 25;
 const top = (): string | undefined => stack[stack.length - 1];
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
 // --- Cosmetics and decorations ---------------------------------------------------------------
 function decor(): Decor {
   const u = unlockedRewards(store.data);
   const c = store.data.cosmetics;
+  const now = seasonAt(clockNow());
   return {
-    evening: c.evening && u.has('evening'),
+    // Real sundown and real December light the place up on their own; the rewards do it any time.
+    evening: now.dusk || (c.evening && u.has('evening')),
     fixedBulbs: store.data.hunt.done,
-    holiday: c.holiday && u.has('holiday'),
+    holiday: now.christmas || (c.holiday && u.has('holiday')),
+    touch: now.touch,
     sign: store.data.barnPlan ? BARN_PLAN_SIGN[store.data.barnPlan] : null,
+    restored: store.data.restored,
   };
 }
 
@@ -129,16 +147,7 @@ function explorerHat(): HatKind | undefined {
   return r && rewardUnlocked(store.data, r) ? h : undefined;
 }
 
-/** Christmas comes out on its own in December and packs itself away after Epiphany. */
-function keepChristmas(): void {
-  const change = christmasSwitch(store.data.seen);
-  if (!change) return;
-  store.data.cosmetics.holiday = change.on;
-  store.addTo('seen', change.note);
-}
-
 function applyLook(): void {
-  keepChristmas();
   grantRides();
   const u = unlockedRewards(store.data);
   const c = store.data.cosmetics;
@@ -148,7 +157,8 @@ function applyLook(): void {
   // The explorer rides their own ride when it's switched on; in a race, everyone rides the race's.
   const m = hub.mission;
   const own = rideOf(store.data.explorer);
-  const ride: RideId | null = m?.kind === 'race' ? m.ride : own && c[own.id] && u.has(own.id) ? own.id : null;
+  // Barrels are run on foot (Mom's rules).
+  const ride: RideId | null = m?.kind === 'race' ? m.ride : m?.kind === 'barrels' ? null : own && c[own.id] && u.has(own.id) ? own.id : null;
   hub.raceOpen = RIDE_IDS.some((id) => rideUnlocked(store.data, id));
   hub.ride = ride;
   hubView.ride = ride;
@@ -159,6 +169,91 @@ function applyLook(): void {
   hubView.hat = explorerHat();
   hubView.mowerPaint = c.mower;
   hubView.untried = new Set(ACTIVITIES.filter((a) => activityStars(store.data, a.id).got === 0).map((a) => a.id));
+  // Hat Day: open once everyone's been beaten; the hats stay on afterwards unless switched off.
+  hub.hatDayOpen = hatDayReady(store.data);
+  hubView.hatDayCall = hub.hatDayOpen && !store.data.hatDay;
+  if (!hatDayRunning) {
+    hubView.hatsOn.clear();
+    if (store.data.hatDay && c.silly) for (const id of [...FAMILY_ORDER, 'dogs']) hubView.hatsOn.add(id);
+  }
+  checkScrapbook();
+}
+
+// --- Family scrapbook ------------------------------------------------------------------------
+/** Pages pasted in but not yet announced on the homestead. */
+let pendingPages: PageDef[] = [];
+
+/** Pastes in any page the save has earned since last time, to be announced when it's quiet. */
+function checkScrapbook(): void {
+  const fresh = fillPages(store.data, clockNow());
+  if (!fresh.length) return;
+  store.save();
+  pendingPages.push(...fresh);
+  markNews();
+}
+
+const unreadPages = (): PageDef[] => PAGES.filter((p) => store.data.scrapbook[p.id] && !store.data.seen.includes(`page-${p.id}`));
+
+function markNews(): void {
+  document.querySelector('#hub-hud [data-open="menu"]')?.classList.toggle('news', unreadPages().length > 0);
+}
+
+/** One note for whatever's new, once nothing else is being said and no screen is open. */
+function announcePages(): void {
+  if (!pendingPages.length || mode !== 'hub' || stack.length || toast.busy || hub.mission) return;
+  const [first, ...rest] = pendingPages;
+  pendingPages = [];
+  toast.show(
+    rest.length
+      ? `<b>${rest.length + 1} new pages in the scrapbook</b>${first.title}, ${rest[0].title}${rest.length > 1 ? ' and more' : ''}. They're in the menu.`
+      : `<b>New page in the scrapbook</b>${first.title}. It's in the menu.`,
+    4.2,
+  );
+  sfx.discover();
+  hub.holdFinds = Math.max(hub.holdFinds, 4.6);
+}
+
+function buildScrapbook(): void {
+  const s = store.data;
+  const got = PAGES.filter((p) => s.scrapbook[p.id]);
+  $('scrapbook-sub').textContent = got.length === PAGES.length ? `Every page filled. ${PAGES.length} of ${PAGES.length}.` : `${got.length} of ${PAGES.length} pages filled in.`;
+  const unread = new Set(unreadPages().map((p) => p.id));
+  const ol = $('scrapbook-pages');
+  ol.innerHTML = '';
+  const paint: [HTMLCanvasElement, PageDef][] = [];
+  for (const p of PAGES) {
+    const li = document.createElement('li');
+    const day = s.scrapbook[p.id];
+    if (day) {
+      li.className = 'got';
+      const c = document.createElement('canvas');
+      c.className = 'photo';
+      c.setAttribute('role', 'img');
+      c.setAttribute('aria-label', p.title);
+      const h = document.createElement('h3');
+      h.textContent = p.title;
+      if (unread.has(p.id)) h.insertAdjacentHTML('beforeend', '<span class="new">New</span>');
+      const cap = document.createElement('p');
+      cap.textContent = p.caption(s);
+      const t = document.createElement('time');
+      t.dateTime = day;
+      t.textContent = prettyDay(day);
+      li.append(c, h, cap, t);
+      paint.push([c, p]);
+    } else {
+      li.className = 'empty';
+      li.innerHTML = '<div class="slot" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+      const hint = document.createElement('p');
+      hint.textContent = p.hint;
+      li.append(hint);
+    }
+    ol.append(li);
+  }
+  requestAnimationFrame(() => {
+    for (const [c, p] of paint) paintPage(c, p.id, s);
+  });
+  for (const id of unread) store.addTo('seen', `page-${id}`);
+  markNews();
 }
 
 /**
@@ -253,7 +348,7 @@ document.addEventListener('dblclick', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- Screens ---------------------------------------------------------------------------------
-const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'gift', 'party', 'turn', 'card'];
+const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'scrapbook', 'field', 'gift', 'party', 'turn', 'card'];
 
 function syncScreens(): void {
   document.body.dataset.scene = mode === 'game' && game instanceof WoodScene ? 'woodpile' : mode;
@@ -265,16 +360,19 @@ function syncScreens(): void {
   show($('hud'), mode === 'game' && !resultsUp);
   const m = hub.mission;
   show($('mission'), inHub && !!m && !covered);
+  // Mid-mission the card sits where a wrapped third pill would go, and the guide can wait.
+  show($('hub-wild'), !m);
   show($('prompt'), inHub && !covered && !!hub.nearStation && !m);
   show($('act-btn'), inHub && !covered && !!hub.action);
-  controls.enabled = !covered && (mode === 'hub' || (mode === 'game' && !paused && !(game instanceof WoodScene) && !(game instanceof PuzzleScene)));
-  // Puzzles take raw touches: drag a bale, tap a pipe.
-  controls.pointerMode = mode === 'game' && game instanceof PuzzleScene && !covered && !paused && !resultsUp;
+  controls.enabled = !covered && (mode === 'hub' || (mode === 'game' && !paused && !(game instanceof WoodScene) && !(game instanceof PuzzleScene) && !(game instanceof WorkshopScene)));
+  // Puzzles and the workshop take raw touches: drag a bale, tap a pipe, sand and paint.
+  controls.pointerMode = mode === 'game' && (game instanceof PuzzleScene || game instanceof WorkshopScene) && !covered && !paused && !resultsUp;
   if (covered || mode !== 'game' || paused) {
     hint.set(null);
     if (mode === 'game') controls.reset();
   }
   if (covered && mode === 'hub') controls.reset();
+  if (covered || mode !== 'hub') sfx.setHum(0);
   if ((covered || mode !== 'hub') && motoEngine) {
     sfx.setEngine(-1);
     motoEngine = false;
@@ -291,16 +389,23 @@ function open(id: string): void {
   else if (id === 'who') buildWho();
   else if (id === 'herd') buildRoster();
   else if (id === 'names') buildNames();
+  else if (id === 'field') buildField();
+  else if (id === 'scrapbook') buildScrapbook();
   else if (id === 'party') buildParty();
-  else if (id === 'menu') $('menu-sub').textContent = `${totalStars(store.data)} of ${MAX_STARS} stars · ${store.data.ornaments.length} of ${ORNAMENT_COUNT} ornaments`;
+  else if (id === 'menu') {
+    $('menu-sub').textContent = `${totalStars(store.data)} of ${MAX_STARS} stars · ${store.data.ornaments.length} of ${ORNAMENT_COUNT} ornaments`;
+    const n = unreadPages().length;
+    $('menu-scrapbook').innerHTML = n ? `Scrapbook <span class="count" aria-label="${n} new">${n}</span>` : 'Scrapbook';
+  }
   syncScreens();
   // A screen opens at its top, however far down it was scrolled the last time it was up.
   $(id).querySelector('.scrollable')?.scrollTo(0, 0);
 }
 
 function close(): void {
-  stack.pop();
+  const was = stack.pop();
   if (top() === 'board') buildBoard();
+  if (was === 'scrapbook' && top() === 'menu') $('menu-scrapbook').textContent = 'Scrapbook';
   syncScreens();
   last = performance.now();
 }
@@ -403,7 +508,8 @@ function buildWho(): void {
     const c = document.createElement('canvas');
     b.append(c);
     const t = document.createElement('span');
-    t.innerHTML = `<b>${m.name}</b><small>${m.role}</small>`;
+    // Whoever's picked shows what's theirs alone.
+    t.innerHTML = `<b>${m.name}</b><small>${m.role}</small>${on ? `<small class="perk">${PERKS[id]}</small>` : ''}`;
     b.append(t);
     b.addEventListener('click', () => {
       sfx.click();
@@ -444,7 +550,7 @@ function openGift(first: boolean): void {
   giftFirst = first;
   $('gift-to').textContent = GIFT.to;
   $('gift-from').textContent = GIFT.from;
-  $('gift-title').textContent = christmasSeason() ? GIFT.merry : GIFT.anytime;
+  $('gift-title').textContent = seasonAt(clockNow()).christmas ? GIFT.merry : GIFT.anytime;
   $('gift-note').textContent = GIFT.note;
   $('gift-open').textContent = first ? 'Open it' : 'Close';
   $('gift').classList.remove('opening');
@@ -489,10 +595,17 @@ function enterHub(): void {
   sfx.startMusic();
   playT = 0;
   syncScreens();
+  markNews();
+  const note = seasonAt(clockNow()).note;
   if (!store.data.seen.includes('welcome')) {
     store.addTo('seen', 'welcome');
     const name = FAMILY[store.data.explorer].name;
-    toast.show(`<b>${christmasSeason() ? `Merry Christmas, ${name}!` : `Welcome to Barn 89, ${name}!`}</b>Walk up to anyone in a glowing ring to play with them.`, 5);
+    toast.show(`<b>${seasonAt(clockNow()).christmas ? `Merry Christmas, ${name}!` : `Welcome to Barn 89, ${name}!`}</b>Walk up to anyone in a glowing ring to play with them.`, 5);
+    hub.holdFinds = 5.4;
+  } else if (note && store.addTo('seen', note.key)) {
+    toast.show(`<b>${note.title}</b>${note.text}`, 4.6);
+    hub.holdFinds = 5;
+    checkScrapbook();
   }
 }
 
@@ -530,6 +643,7 @@ $('erase-btn').addEventListener('click', () => {
 
 function onHubEvent(e: HubEvent): void {
   hubView.handleEvent(e);
+  queueMicrotask(checkScrapbook);
   switch (e.type) {
     case 'ornament': {
       sfx.collect();
@@ -616,6 +730,25 @@ function onHubEvent(e: HubEvent): void {
     case 'sunday':
       openSunday();
       break;
+    case 'workshop':
+      startWorkshop();
+      break;
+    case 'eggs':
+      if (e.n) {
+        sfx.collect();
+        store.data.eggs += e.n;
+        store.save();
+        toast.show(`<b>${e.n === 1 ? 'One egg' : `${e.n} eggs`}</b>Still warm. That's ${store.data.eggs} gathered so far.`, 2.8);
+      } else toast.show('<b>Nothing yet.</b>The hens are working on it. Give them a minute.', 2.6);
+      break;
+    case 'truck':
+      sfx.bark();
+      toast.show(e.on ? '<b>Load up!</b>Annie and Axle hop in the back. Best seats on the place.' : '<b>Everybody out.</b>Back to heel.', 2.8);
+      break;
+    case 'parade':
+      sfx.meow(1.2);
+      toast.show(`<b>Cat parade!</b>${e.count} barn cats in a line behind Natalie. They'll follow her anywhere.`, 3.6);
+      break;
     case 'splash':
       sfx.splash();
       break;
@@ -644,7 +777,7 @@ function onHubEvent(e: HubEvent): void {
     case 'snake': {
       sfx.oops();
       // Explained once; after that, Grandpa's "SNAKE!" says it all.
-      if (store.addTo('seen', 'snake')) toast.show(`<b>Snake!</b>Grandpa is deathly afraid of snakes.${e.chased ? ' Axel is not.' : ''}`, 3.4);
+      if (store.addTo('seen', 'snake')) toast.show(`<b>Snake!</b>Grandpa is deathly afraid of snakes.${e.chased ? ' Axle is not.' : ''}`, 3.4);
       break;
     }
     case 'raceGo':
@@ -679,6 +812,90 @@ function onHubEvent(e: HubEvent): void {
       });
       break;
     }
+    case 'wild': {
+      sfx.discover();
+      if (store.addTo('wildlife', e.species)) {
+        const sp = species(e.species)!;
+        const n = store.data.wildlife.length;
+        toast.show(`<b>Field guide: ${sp.name}</b>${sp.fact} (${n} of ${SPECIES_COUNT})`, 5.5);
+        if (n >= SPECIES_COUNT) {
+          const before = new Set(unlockedRewards(store.data));
+          before.delete('hat-boonie');
+          announceUnlocks(before);
+          setTimeout(() => toast.show('<b>Field guide complete!</b>Every Big Country critter spotted. The field hat is yours: wear it from Rewards.', 5), 5600);
+        }
+      }
+      break;
+    }
+    case 'mimic':
+      if (store.addTo('seen', 'mimic')) toast.show(`<b>"${e.song}"</b>That was the mockingbird. It does everybody.`, 3.2);
+      break;
+    case 'ants':
+      sfx.ouch();
+      toast.show(store.addTo('seen', 'ants') ? '<b>Fire ants!</b>Every Texan steps in a mound eventually. Now you have.' : '<b>Fire ants.</b>Again.', 2.8);
+      break;
+    case 'tumbleweed':
+      sfx.thud();
+      if (store.addTo('seen', 'tumbleweed')) toast.show('<b>Tumbleweed!</b>The wind is out of the west today.', 2.8);
+      break;
+    case 'barrelsGo':
+      sfx.whistle();
+      toast.show('<b>Go!</b>All the way round the glowing barrel.', 1.6);
+      break;
+    case 'barrelRound':
+      sfx.collect();
+      if (e.n >= BARRELS.length) toast.show('<b>Run it home!</b>Back out the gate.', 1.8);
+      break;
+    case 'barrelKnock':
+      sfx.clunk();
+      break;
+    case 'barrelsDone': {
+      sfx.victory();
+      const [s3, s2] = BARREL_STAR_TIMES;
+      const stars = e.seconds <= s3 ? 3 : e.seconds <= s2 ? 2 : 1;
+      showResults('barrels-1', {
+        stars,
+        score: Math.max(0, Math.round(3000 - e.seconds * 60)),
+        title: e.knocks ? 'Pattern done!' : 'Clean run!',
+        sub: e.knocks
+          ? `${formatTime(e.seconds)} with ${e.knocks === 1 ? 'one barrel' : `${e.knocks} barrels`} knocked. "Tighter turns, less bumping," says Mom.`
+          : `${formatTime(e.seconds)}, and not a barrel touched. Mom whoops from the fence.`,
+        lines: [
+          { label: 'Time', value: formatTime(e.seconds - e.penalty) },
+          { label: 'Knocked barrels', value: e.penalty ? `+${e.penalty}s` : 'none' },
+        ],
+        finished: true,
+      });
+      break;
+    }
+    case 'seekFound':
+      sfx.penned();
+      toast.show(
+        e.round >= SEEK_ROUNDS ? `<b>Found ${e.who}!</b>${capital(e.where)}.` : `<b>Found ${e.who} ${e.where}!</b>Round ${e.round + 1} of ${SEEK_ROUNDS}: eyes shut while they hide again.`,
+        3,
+      );
+      break;
+    case 'seekDone': {
+      sfx.victory();
+      const total = e.seconds + e.sniffs * SNIFF_COST;
+      const [s3, s2] = SEEK_STAR_TIMES;
+      const stars = total <= s3 ? 3 : total <= s2 ? 2 : 1;
+      showResults('seek-1', {
+        stars,
+        score: Math.max(0, Math.round(3000 - total * 12)),
+        title: 'Found every time!',
+        sub: `${SEEK_ROUNDS} rounds in ${formatTime(e.seconds)}. "Okay, okay. Your turn to hide," says ${e.who}.`,
+        lines: [
+          { label: 'Seeking', value: formatTime(e.seconds) },
+          { label: 'Axle sniffed', value: e.sniffs ? `${e.sniffs} (+${e.sniffs * SNIFF_COST}s)` : 'not needed' },
+        ],
+        finished: true,
+      });
+      break;
+    }
+    case 'hatday':
+      openHatDay();
+      break;
     case 'huntReady':
       sfx.discover();
       setTimeout(() => toast.show("<b>That's everything!</b>Take it all back to Grandpa.", 4), 3700);
@@ -694,7 +911,9 @@ function updatePrompt(): void {
     if (a) {
       const who = FAMILY[a.who];
       $('prompt-who').textContent = a.title;
-      $('prompt-line').textContent = hub.explorer === a.who ? `${who.name}, this one is yours. Ready?` : `${who.name}: "${a.line}"`;
+      // Who you are changes how they say hello.
+      const hello = greeting(a.who, hub.explorer);
+      $('prompt-line').textContent = hub.explorer === a.who ? `${who.name}, this one is yours. Ready?` : `${who.name}: "${hello ? `${hello} ` : ''}${a.line}"`;
       const st = activityStars(store.data, a.id);
       $('prompt-stars').innerHTML = `${starSvg(st.got > 0, 14)} ${st.got}/${st.max}`;
       requestAnimationFrame(() => paintPortrait($<HTMLCanvasElement>('prompt-face'), who.look, { wave: true }));
@@ -726,6 +945,12 @@ function updateMissionHud(): void {
   else if (m?.kind === 'race') {
     key = `c${Math.ceil(m.countdown)}g${m.gate}r${m.rivalGate}${m.rivalDone !== null}`;
     $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTime(m.t);
+  } else if (m?.kind === 'barrels') {
+    key = `b${Math.ceil(m.countdown)}n${m.next}p${m.penalty}`;
+    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTime(m.t + m.penalty);
+  } else if (m?.kind === 'seek') {
+    key = `s${m.round}c${Math.ceil(m.countT)}w${m.warmth}n${m.sniffs}`;
+    $('mission-time').textContent = m.countT > 0 ? String(Math.ceil(m.countT)) : formatTime(m.t + m.sniffs * SNIFF_COST);
   }
   if (key === lastMission) return;
   lastMission = key;
@@ -743,6 +968,19 @@ function updateMissionHud(): void {
     $('mission-title').textContent = RIDES[m.ride].raceTitle;
     $('mission-body').innerHTML = `<p class="clue">Lap ${lap} of ${RACE_LAPS} · Gate ${gate} of ${per}. ${status}</p>`;
     show($('mission-hint'), false);
+  } else if (m.kind === 'barrels') {
+    $('mission-title').textContent = 'Barrel Pattern';
+    const steps = BARRELS.map((_, i) => `<li class="${i < m.next ? 'done' : ''}"><span>${i + 1}</span>Barrel ${i + 1}</li>`).join('');
+    const home = `<li class="${m.next > BARRELS.length ? 'done' : m.next < BARRELS.length ? 'wait' : ''}"><span>${BARRELS.length + 1}</span>Out the gate</li>`;
+    $('mission-body').innerHTML = `<ol class="chores">${steps}${home}</ol>${m.penalty ? `<p class="clue">Knocked barrels: +${m.penalty}s</p>` : ''}`;
+    show($('mission-hint'), false);
+  } else if (m.kind === 'seek') {
+    const who = FAMILY[m.hider].name;
+    $('mission-title').textContent = `Hide and Seek · ${Math.min(m.round + 1, SEEK_ROUNDS)} of ${SEEK_ROUNDS}`;
+    const warm = { start: `${who} is hiding somewhere on the place. Go look!`, warmer: 'Warmer...', colder: 'Colder.', hot: 'Red hot! Check behind things.' }[m.warmth];
+    $('mission-body').innerHTML = `<p class="clue">${m.countT > 0 ? `Eyes shut! ${who} is finding somewhere to hide...` : warm}</p>`;
+    show($('mission-hint'), m.countT <= 0);
+    $('mission-hint').textContent = m.sniffs ? `Ask Axle (${m.sniffs})` : 'Ask Axle';
   } else if (m.kind === 'rounds') {
     $('mission-title').textContent = "Mom's Morning Rounds";
     $('mission-body').innerHTML = `<ol class="chores">${ROUNDS_TASKS.map((t, i) => `<li class="${m.done.has(t.id) ? 'done' : t.needs && !m.done.has(t.needs) ? 'wait' : ''}"><span>${i + 1}</span>${t.short}</li>`).join('')}</ol>`;
@@ -761,20 +999,29 @@ function updateMissionHud(): void {
 
 $('mission-hint').addEventListener('click', () => {
   sfx.click();
-  hub.useHint();
   lastMission = '';
+  if (hub.mission?.kind === 'seek') {
+    hub.sniff();
+    toast.show(`<b>Axle's on it.</b>Follow the arrow. Adds ${SNIFF_COST} seconds.`, 2.4);
+    return;
+  }
+  hub.useHint();
   toast.show('<b>Follow the arrow.</b>Hints cost a star at the end.', 2.4);
 });
 $('mission-quit').addEventListener('click', () => {
   sfx.click();
   const m = hub.mission;
+  const stop: Record<string, [string, string]> = {
+    hunt: ['Stop the hunt?', 'Things you found stay found. Talk to Grandpa to pick it back up.'],
+    race: ['Stop the race?', 'Race again any time from the start line by the treehouse.'],
+    rounds: ['Stop the rounds?', 'The chores will wait. You can start again from Mom or the board.'],
+    barrels: ['Stop the run?', 'Mom will be at the arena gate whenever you want another go.'],
+    seek: ['Stop hide and seek?', `${m?.kind === 'seek' ? FAMILY[m.hider].name : 'They'} will come out. Start again from the treehouse.`],
+  };
+  const [stopTitle, stopText] = stop[m?.kind ?? 'rounds'];
   notice(
-    m?.kind === 'hunt' ? 'Stop the hunt?' : m?.kind === 'race' ? 'Stop the race?' : 'Stop the rounds?',
-    m?.kind === 'hunt'
-      ? 'Things you found stay found. Talk to Grandpa to pick it back up.'
-      : m?.kind === 'race'
-        ? 'Race again any time from the start line by the treehouse.'
-        : 'The chores will wait. You can start again from Mom or the board.',
+    stopTitle,
+    stopText,
     'Stop',
     () => {
       hub.endMission();
@@ -806,6 +1053,10 @@ function hubFrame(dt: number): void {
     if (motoOn) sfx.setEngine(0.5);
     else if (motoEngine) sfx.setEngine(-1);
     motoEngine = motoOn;
+    // Grandpa's humming, louder the closer you are (and right there when you're him).
+    const hum = hub.hummer();
+    const near = hum ? Math.hypot(hum.x - hub.player.x, hum.y - hub.player.y) : Infinity;
+    sfx.setHum(hub.explorer === 'grandpa' ? (hum ? 0.75 : 0) : clamp01(1 - (near - 60) / 300));
     updatePrompt();
     updateMissionHud();
     // Back at Grandpa's with everything: open the lockbox.
@@ -824,10 +1075,20 @@ function hubFrame(dt: number): void {
     else if (!hub.mission && playT > 4 && playT < 18 && !hub.nearStation && totalStars(store.data) === 0) hint.set('Look for the <em>glowing rings</em>. Each family member has a game.');
     else hint.set(null);
   }
+  // Coyotes, way off past the creek, on golden evenings.
+  if (!top && hubView.decor.evening && !hub.mission) {
+    coyoteT -= dt;
+    if (coyoteT <= 0) {
+      coyoteT = 70 + Math.random() * 70;
+      sfx.howl();
+      if (store.addTo('seen', 'coyotes')) toast.show('<b>Coyotes</b>Way off past the creek. The donkeys keep an eye out; it is their job.', 4);
+    }
+  }
   hubView.update(top ? 0 : dt, 'play');
   hubView.render(top ? 1 : acc / STEP);
   $('hub-stars-n').textContent = String(totalStars(store.data));
   $('hub-orn-n').textContent = `${store.data.ornaments.length}/${ORNAMENT_COUNT}`;
+  $('hub-wild-n').textContent = `${store.data.wildlife.length}/${SPECIES_COUNT}`;
 }
 
 // --- Sunday at the Barn ----------------------------------------------------------------------
@@ -902,6 +1163,14 @@ function showSundayBeat(): void {
 
 $('sunday-next').addEventListener('click', () => {
   sfx.click();
+  if (hatDayRunning) {
+    if (hatAt >= hatBeats.length - 1) closeHatDay();
+    else {
+      hatAt++;
+      showHatBeat();
+    }
+    return;
+  }
   if (sundayAt >= sundayBeats.length - 1) closeSunday();
   else {
     sundayAt++;
@@ -910,8 +1179,89 @@ $('sunday-next').addEventListener('click', () => {
 });
 $('sunday-leave').addEventListener('click', () => {
   sfx.click();
-  closeSunday();
+  if (hatDayRunning) closeHatDay();
+  else closeSunday();
 });
+
+// --- Hat Day ---------------------------------------------------------------------------------
+// Everyone beaten at their own game: the family gathers under the big tree for silly hats.
+let hatBeats: HatBeat[] = [];
+let hatAt = 0;
+
+function openHatDay(): void {
+  hatBeats = hatDayScript(hub.explorer);
+  hatAt = 0;
+  hatDayRunning = true;
+  hubView.hatsOn.clear();
+  hub.gather(true, 'lawn');
+  sfx.discover();
+  $('sunday').querySelector('.dialog')!.setAttribute('aria-label', 'Hat Day');
+  $('sunday-leave').textContent = 'Head back out';
+  showHatBeat();
+  open('sunday');
+  frameLawn();
+}
+
+function frameLawn(): void {
+  hubView.snapTo(1210, 430);
+  hubView.cam.y += hubView.insets.bottom / 2 / hubView.cam.zoom;
+  hubView.clampCam();
+}
+
+function showHatBeat(): void {
+  const beat = hatBeats[hatAt];
+  if (!('line' in beat)) return;
+  const face = $<HTMLCanvasElement>('sunday-face');
+  const who = beat.line.who;
+  show(face, who !== 'narrator');
+  $('sunday-who').textContent = who === 'narrator' ? '' : FAMILY[who].name;
+  const p = $('sunday-text');
+  p.textContent = beat.line.text;
+  p.classList.toggle('narration', who === 'narrator');
+  // Hats go on as they come out of the box (and stay on for everyone already given one).
+  hubView.hatsOn.clear();
+  for (let i = 0; i <= hatAt; i++) {
+    const h = hatBeats[i].hat;
+    if (h) hubView.hatsOn.add(h);
+  }
+  if (beat.hat && beat.hat !== 'dogs') {
+    sfx.collect();
+    const n = beat.hat === hub.explorer ? hub.player : hub.npcs.find((x) => x.who === beat.hat);
+    if (n) hubView.hatPop(n.x, n.y);
+  }
+  if (beat.photo) {
+    sfx.shutter();
+    hubView.flashT = 0.6;
+    setTimeout(() => hubView.confetti(), 250);
+  }
+  if (who !== 'narrator') requestAnimationFrame(() => paintPortrait(face, FAMILY[who].look, { hat: hubView.sillyHat(who) }));
+  $('sunday-choices').innerHTML = '';
+  show($('sunday-next'), true);
+  $('sunday-next').textContent = hatAt === hatBeats.length - 1 ? 'Back to it' : 'Next';
+  if (top() === 'sunday') {
+    resize();
+    frameLawn();
+  }
+}
+
+function closeHatDay(): void {
+  const first = !store.data.hatDay;
+  hatDayRunning = false;
+  // Leaving early still counts: the hats are handed out either way.
+  if (first) {
+    const before = unlockedRewards(store.data);
+    store.data.hatDay = true;
+    store.data.cosmetics.silly = true;
+    store.save();
+    announceUnlocks(before);
+  }
+  $('sunday').querySelector('.dialog')!.setAttribute('aria-label', 'Sunday at the Barn');
+  hub.gather(false);
+  close();
+  applyLook();
+  hubView.snap();
+  if (first) toast.show('<b>Silly hats for everyone</b>They stay on around the homestead. Switch them off in Rewards if you must.', 4.5);
+}
 
 // --- Lockbox ---------------------------------------------------------------------------------
 function syncDials(): void {
@@ -969,8 +1319,20 @@ $('lock-open').addEventListener('click', () => {
 });
 
 // --- Activity board, rewards, map -----------------------------------------------------------
+/** Star rows for the open challenges, then one chip saying how many are still to come. */
+function chalChips(chs: readonly { id: string; name: string }[]): string {
+  const s = store.data;
+  const open = chs.filter((ch) => isUnlocked(s, ch.id));
+  const shut = chs.length - open.length;
+  return (
+    open.map((ch) => `<span class="chal" title="${ch.name}">${starRow(s.stars[ch.id] ?? 0, 3, 13)}</span>`).join('') +
+    (shut ? `<span class="chal locked">${shut} more to unlock</span>` : '')
+  );
+}
+
 function buildBoard(): void {
   const s = store.data;
+  buildHatDay();
   $('board-sub').textContent = `${totalStars(s)} of ${MAX_STARS} stars earned. Stars unlock rewards.`;
   const ul = $('board-list');
   ul.innerHTML = '';
@@ -983,9 +1345,7 @@ function buildBoard(): void {
     const best = Math.max(0, ...a.challenges.map((ch) => s.best[ch.id] ?? 0));
     const info = document.createElement('div');
     info.className = 'board-info';
-    info.innerHTML = `<b>${a.title}</b><small>with ${who.name}</small><span class="chals">${a.challenges
-      .map((ch) => `<span class="chal ${isUnlocked(s, ch.id) ? '' : 'locked'}" title="${ch.name}">${isUnlocked(s, ch.id) ? starRow(s.stars[ch.id] ?? 0, 3, 13) : 'Locked'}</span>`)
-      .join('')}</span>${best ? `<small>Best score ${best}</small>` : ''}`;
+    info.innerHTML = `<b>${a.title}</b><small>with ${who.name}</small><span class="chals">${chalChips(a.challenges)}</span>${best ? `<small>Best score ${best}</small>` : ''}`;
     const b = document.createElement('button');
     b.className = 'go-btn';
     b.textContent = st.got ? 'Play' : 'Try it';
@@ -1002,10 +1362,70 @@ function buildBoard(): void {
     `<li><b>${s.ornaments.length}/${ORNAMENT_COUNT}</b> Christmas ornaments found</li>`,
     `<li><b>${s.pets.length}/${CAT_COUNT}</b> barn cats petted</li>`,
     `<li><b>${s.discoveries.length}/${shared.map.discoveries.length}</b> places discovered</li>`,
-    `<li><b>${s.fetches}</b> fetches · <b>${s.carrots}</b> carrots for the donkeys</li>`,
+    `<li><b>${s.wildlife.length}/${SPECIES_COUNT}</b> wild animals in the field guide</li>`,
+    `<li><b>${s.fetches}</b> fetches · <b>${s.carrots}</b> carrots for the donkeys · <b>${s.eggs}</b> eggs gathered by Mom</li>`,
     ...(familyTally() ? [`<li><b>Family rounds won</b> ${familyTally()}</li>`] : []),
+    `<li><b>${Object.keys(s.restored).length}/${PIECES.length}</b> pieces restored in the Blue Star workshop</li>`,
     `<li><b>Sunday at the Barn</b> ${s.barnPlan ? `Next chapter: ${BARN_PLAN_LABEL[s.barnPlan].toLowerCase()}.` : 'Pull up a chair at the long table under the string lights, whenever you like.'}</li>`,
   ].join('');
+}
+
+/** Short names for each person's own game, to fit under their face. */
+const HAT_DAY_GAME: Record<FamilyId, string> = { natalie: 'Kitten Cowgirl', jay: 'Yard Boss', megan: 'Morning Rounds', jason: 'Woodpile', grandpa: 'Treasure Hunt' };
+
+/** Hat Day progress: everyone's face, ticked once you've beaten them at their own game. */
+function buildHatDay(): void {
+  const s = store.data;
+  const n = beatenCount(s);
+  $('hatday-sub').textContent = s.hatDay
+    ? 'Everyone got a silly hat. Walk up to the big tree on the front lawn for another family photo.'
+    : n >= FAMILY_ORDER.length
+      ? 'Everyone is beaten! The family is waiting under the big tree on the front lawn.'
+      : 'Beat each of them at their own game (every challenge, at least one star) and the whole family gets together for something silly.';
+  const ul = $('hatday-list');
+  ul.innerHTML = '';
+  for (const who of HAT_ORDER) {
+    const f = FAMILY[who];
+    const won = beaten(s, who);
+    const li = document.createElement('li');
+    li.className = won ? 'beat' : '';
+    const c = document.createElement('canvas');
+    const game = activity(PRIMARY_GAME[who]);
+    const label = document.createElement('span');
+    label.textContent = f.name;
+    const small = document.createElement('small');
+    small.textContent = won ? (s.hatDay ? SILLY_HAT_NAME[who] : 'Beaten') : HAT_DAY_GAME[who];
+    li.setAttribute('aria-label', `${f.name}: ${won ? 'beaten' : `not yet beaten at ${game.title}`}`);
+    li.append(c, label, small);
+    ul.append(li);
+    requestAnimationFrame(() => paintPortrait(c, f.look, { hat: s.hatDay && won ? hubView.sillyHat(who) ?? undefined : undefined }));
+  }
+}
+
+/** The Big Country Field Guide: everything you've spotted, and silhouettes of what's still out there. */
+function buildField(): void {
+  const s = store.data;
+  const n = s.wildlife.length;
+  $('field-sub').textContent =
+    n >= SPECIES_COUNT ? 'Every one of them spotted. A true Big Country naturalist.' : `${n} of ${SPECIES_COUNT} spotted. Walk close enough for a good look and it goes in the guide.`;
+  const ul = $('field-list');
+  ul.innerHTML = '';
+  for (const sp of SPECIES) {
+    const seen = s.wildlife.includes(sp.id);
+    const li = document.createElement('li');
+    li.className = seen ? 'seen' : '';
+    const c = document.createElement('canvas');
+    c.setAttribute('aria-hidden', 'true');
+    const info = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = seen ? sp.name : 'Not spotted yet';
+    const p = document.createElement('p');
+    p.textContent = seen ? sp.fact : sp.where;
+    info.append(b, p);
+    li.append(c, info);
+    ul.append(li);
+    paintSpecies(c, sp.id, seen);
+  }
 }
 
 /** What's left to unlock a ride, e.g. "2/3 Yard Boss stars". */
@@ -1032,7 +1452,11 @@ function buildRewards(): void {
           ? `${s.pets.length}/${CAT_COUNT} cats petted`
           : r.how === 'ride'
             ? rideNeed(r.id as RideId)
-            : 'Secret';
+            : r.how === 'wildlife'
+              ? `${s.wildlife.length}/${SPECIES_COUNT} spotted`
+              : r.how === 'hatday'
+                ? `${beatenCount(s)}/${FAMILY_ORDER.length} beaten`
+                : 'Secret';
     let control = '';
     if (got) {
       if (r.kind === 'hat') control = `<button class="toggle ${c.hat === r.hat ? 'on' : ''}" data-hat="${r.hat}">${c.hat === r.hat ? 'Wearing' : 'Wear'}</button>`;
@@ -1044,13 +1468,10 @@ function buildRewards(): void {
         const on = c[r.id as RideId];
         control = `<button class="toggle ${on ? 'on' : ''}" data-flag="${r.id}">${on ? 'On' : 'Off'}</button>`;
       }
-      else if (r.id === 'evening' || r.id === 'holiday') control = `<button class="toggle ${c[r.id] ? 'on' : ''}" data-flag="${r.id}">${c[r.id] ? 'On' : 'Off'}</button>`;
+      else if (r.id === 'evening' || r.id === 'holiday' || r.id === 'silly') control = `<button class="toggle ${c[r.id] ? 'on' : ''}" data-flag="${r.id}">${c[r.id] ? 'On' : 'Off'}</button>`;
       else control = '<span class="have">Done</span>';
     }
-    // In December the lights are out for everyone; the stars are what keep them all year.
-    const seasonal = r.id === 'holiday' && r.stars !== undefined && stars < r.stars && christmasSeason();
-    const desc = seasonal ? `${r.desc} Out for Christmas. ${r.stars} stars keeps them all year.` : r.desc;
-    li.innerHTML = `<div><b>${r.name}</b><small>${got ? desc : r.how === 'hunt' ? "Finish Grandpa's Treasure Hunt." : desc}</small></div>${got ? control : `<span class="need">${need}</span>`}`;
+    li.innerHTML = `<div><b>${r.name}</b><small>${got ? r.desc : r.how === 'hunt' ? "Finish Grandpa's Treasure Hunt." : r.desc}</small></div>${got ? control : `<span class="need">${need}</span>`}`;
     ul.append(li);
   }
   ul.querySelectorAll<HTMLElement>('[data-hat]').forEach((b) =>
@@ -1076,7 +1497,7 @@ function buildRewards(): void {
   ul.querySelectorAll<HTMLElement>('[data-flag]').forEach((b) =>
     b.addEventListener('click', () => {
       sfx.click();
-      const f = b.dataset.flag as 'ride' | 'evening' | 'holiday' | RideId;
+      const f = b.dataset.flag as 'ride' | 'evening' | 'holiday' | 'silly' | RideId;
       c[f] = !c[f];
       store.save();
       applyLook();
@@ -1090,7 +1511,7 @@ function openMap(): void {
   const panel = cv.parentElement!;
   const maxW = Math.min(Math.max(200, panel.clientWidth - 36), 560);
   const maxH = Math.max(200, window.innerHeight - 230);
-  mapHits = paintMap(cv, shared.map, { x: hub.player.x, y: hub.player.y }, maxW, maxH, (id) => hub.stationPos(activity(id)), (id) => id === 'race' && !hub.raceOpen);
+  mapHits = paintMap(cv, shared.map, { x: hub.player.x, y: hub.player.y, who: hub.explorer }, maxW, maxH, (id) => hub.stationPos(activity(id)), (id) => id === 'race' && !hub.raceOpen);
 }
 $('map-canvas').addEventListener('click', (e) => {
   const r = (e.target as HTMLElement).getBoundingClientRect();
@@ -1498,19 +1919,62 @@ $('card-home').addEventListener('click', () => {
   leaveGame();
 });
 
-function startChallenge(id: string): void {
-  const c = challengeDef(id);
-  if (!isUnlocked(store.data, id)) return;
-  currentChallenge = id;
-  // Remember where they were standing (only when setting off from the homestead itself).
-  if (mode === 'hub') returnSpot = c.game === 'rounds' || c.game === 'hunt' || c.game === 'race' ? null : { x: hub.player.x, y: hub.player.y };
+// --- Blue Star workshop ----------------------------------------------------------------------
+// Grandpa's garage under the blue star. Unhurried and unrewarded: what you finish stays out front.
+const WORKSHOP_HOWTO = [
+  '<b>Drag</b> over the piece to sand off the old finish, back to bare wood.',
+  'Tap a <b>paint can</b> to pick a color, then drag to paint. Switch colors whenever you like.',
+  '<b>Tap</b> where the blue star should go.',
+  'No clock, and nothing to get wrong. When it is done it goes out front of the shop.',
+];
+
+function startWorkshop(): void {
+  const done = store.data.restored;
+  const left = PIECES.filter((p) => !done[p.id]);
+  // Once every piece is done, any of them can be painted again.
+  const piece = left[0] ?? PIECES[Math.floor(Math.random() * PIECES.length)];
+  const lastOne = left.length === 1 && left[0] === piece;
+  currentChallenge = '';
+  returnSpot = { x: hub.player.x, y: hub.player.y };
   stack.length = 0;
   resultsUp = false;
   paused = false;
   cheerFor = null;
   toast.clear();
   reveal();
-  if (c.game === 'rounds' || c.game === 'hunt' || c.game === 'race') {
+  game?.exit();
+  game = new WorkshopScene(ctx, piece, lastOne);
+  mode = 'game';
+  syncScreens();
+  game.enter({ cosmetics: store.data.cosmetics, decor: decor(), insetTop: insetTop() });
+  resize();
+  acc = 0;
+  last = performance.now();
+  sfx.startMusic();
+}
+
+function finishWorkshop(scene: WorkshopScene): void {
+  store.data.restored[scene.piece.id] = scene.restored();
+  store.save();
+  cheerFor = 'grandpa';
+  leaveGame();
+  toast.show(`<b>${scene.piece.name}</b>It's out front of the Blue Star shop now, for good.`, 4.5);
+}
+
+function startChallenge(id: string): void {
+  const c = challengeDef(id);
+  if (!isUnlocked(store.data, id)) return;
+  currentChallenge = id;
+  // Remember where they were standing (only when setting off from the homestead itself).
+  const onFoot = c.game === 'rounds' || c.game === 'hunt' || c.game === 'race' || c.game === 'barrels' || c.game === 'seek';
+  if (mode === 'hub') returnSpot = onFoot ? null : { x: hub.player.x, y: hub.player.y };
+  stack.length = 0;
+  resultsUp = false;
+  paused = false;
+  cheerFor = null;
+  toast.clear();
+  reveal();
+  if (onFoot) {
     game?.exit();
     game = null;
     mode = 'hub';
@@ -1523,6 +1987,16 @@ function startChallenge(id: string): void {
       applyLook();
       hubView.snap();
       toast.show('<b>On your marks...</b>Two laps. Ride through every glowing gate.', 2.6);
+    } else if (c.game === 'barrels') {
+      hub.startBarrels();
+      applyLook();
+      hubView.snap();
+      toast.show('<b>Ready...</b>Round each barrel in order, then back out the gate.', 2.6);
+    } else if (c.game === 'seek') {
+      hub.startSeek();
+      applyLook();
+      hubView.snap();
+      toast.show(`<b>Eyes shut, count to three...</b>${FAMILY[hub.explorer === 'jay' ? 'natalie' : 'jay'].name} is hiding.`, 2.8);
     } else {
       if (store.data.hunt.done && !store.data.hunt.found.length) hub.huntFound.clear();
       hub.startHunt();
@@ -1583,9 +2057,9 @@ function leaveGame(): void {
   mode = 'hub';
   stack.length = 0;
   // Back where they set off from. Chores and the hunt already happen out on the homestead.
-  if (wasMinigame && c) {
-    const a = activity(c.game);
-    const spot = returnSpot ?? { x: a.station.x, y: a.station.y + 70 };
+  if (wasMinigame && (c || returnSpot)) {
+    const a = c ? activity(c.game) : null;
+    const spot = returnSpot ?? { x: a!.station.x, y: a!.station.y + 70 };
     hub.teleport(spot.x, spot.y);
   }
   returnSpot = null;
@@ -1622,6 +2096,10 @@ $('quit-btn').addEventListener('click', () => {
 });
 $('howto-btn').addEventListener('click', () => {
   sfx.click();
+  if (!currentChallenge) {
+    notice('Blue Star workshop', `<ul class="howto">${WORKSHOP_HOWTO.map((l) => `<li>${l}</li>`).join('')}</ul>`, 'Got it');
+    return;
+  }
   const c = challengeDef(currentChallenge);
   notice(activity(c.game).title, `<ul class="howto">${HOWTO[c.game].map((l) => `<li>${l}</li>`).join('')}</ul>`, 'Got it');
 });
@@ -1660,6 +2138,14 @@ function showResults(id: string, r: SceneResult, before = unlockedRewards(store.
   if (nextNew) notes.push(`New challenge: <b>${next.name}</b>`);
   for (const f of fresh) notes.push(`Unlocked: <b>${f}</b>`);
   if (!r.finished) notes.push('Get at least one star to unlock the next challenge.');
+  // Hat Day: beating someone at their own game for the first time.
+  const owner = (Object.keys(PRIMARY_GAME) as FamilyId[]).find((w) => PRIMARY_GAME[w] === c.game);
+  if (owner && r.stars > 0 && prevStars === 0 && beaten(store.data, owner)) {
+    const n = beatenCount(store.data);
+    const name = FAMILY[owner].name;
+    if (n >= FAMILY_ORDER.length && !store.data.hatDay) notes.push(`<b>Hat Day!</b> That's everyone beaten. The whole family is meeting under the big tree on the front lawn.`);
+    else if (!store.data.hatDay) notes.push(`You beat ${name} at ${owner === 'megan' || owner === 'natalie' ? 'her' : 'his'} own game: <b>${n} of ${FAMILY_ORDER.length}</b> for Hat Day.`);
+  }
   $('unlocks').innerHTML = notes.map((n) => `<p>${n}</p>`).join('');
   show($('next-btn'), !!next && isUnlocked(store.data, next.id));
   $('next-btn').textContent = next ? `Next: ${next.name}` : 'Next';
@@ -1713,11 +2199,19 @@ window.addEventListener('pagehide', () => pauseGame());
 
 // --- Main loop -------------------------------------------------------------------------------
 let warmed = false;
+let seasonT = 30;
 const hero = $<HTMLCanvasElement>('hero');
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   toast.update(dt);
+  announcePages();
+  // Sundown can arrive mid-visit: look at the clock again now and then.
+  seasonT -= dt;
+  if (seasonT <= 0) {
+    seasonT = 30;
+    if (mode === 'hub') hubView.decor = decor();
+  }
 
   if (mode === 'game' && game) {
     const running = !paused && !resultsUp && !stack.length;
@@ -1730,6 +2224,12 @@ function frame(now: number): void {
         steps++;
       }
       if (steps === 6) acc = 0;
+      if (game instanceof WorkshopScene && game.isComplete()) {
+        // Straight back out to the homestead: no results card, nothing scored.
+        finishWorkshop(game);
+        requestAnimationFrame(frame);
+        return;
+      }
       if (game.isComplete()) showResults(game.challenge, game.result());
     }
     game.frame(dt, running ? acc / STEP : 1, !running && !resultsUp);
@@ -1774,8 +2274,13 @@ requestAnimationFrame(frame);
     return [...stack];
   },
   startChallenge,
+  startWorkshop,
   enterHub,
   pauseGame,
   resumeGame,
   allChallenges: ALL_CHALLENGES.map((c) => c.id),
 };
+
+function capital(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

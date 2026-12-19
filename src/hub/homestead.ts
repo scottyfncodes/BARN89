@@ -1,16 +1,43 @@
 import { ACTIVITIES, type Activity } from '../content/activities';
 import { raceRivalFor, RIDES, type RideId } from '../content/rides';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, type DogDef, type DonkeyDef, type FamilyId } from '../content/cast';
-import { dist, fromAngle, Rng, type Vec } from '../core/math';
+import { angleDiff, dist, fromAngle, Rng, type Vec } from '../core/math';
 import { COATS } from '../games/kitten/levels';
 import { PERSONALITIES, type Coat, type Personality } from '../games/kitten/kittenTypes';
 import { createPlayer, updatePlayer } from '../games/kitten/player';
 import type { Emote, InputState, Player } from '../games/kitten/types';
 import type { PenDef } from '../world/mapTypes';
+import { CHICKEN_RUN } from '../world/ranch';
+import { GRANDPA_BUSY, GRANDPA_CHEER } from '../content/explorers';
 import type { SharedWorld } from '../world/shared';
 import { FamilyLife, MOTO_PARKED, MOTO_RIDERS, NPC_ROUTINES, type MotoSeat, type Npc } from './family';
 import { createCritters, updateCritters, type Critter } from './critters';
-import { HUNT_ITEMS, ORNAMENTS, PUDDLES, RACE_COURSE, RACE_GATE_R, RACE_START, RAMPS, ROUNDS_STAR_TIMES, ROUNDS_TASKS } from './missions';
+import {
+  BARREL_KNOCK_R,
+  BARREL_LOOP_R,
+  BARREL_PENALTY,
+  BARREL_START,
+  BARREL_SWEEP,
+  BARRELS,
+  FIRE_ANTS,
+  HAT_LAWN,
+  HIDE_SPOTS,
+  HOME_BASE,
+  HUNT_ITEMS,
+  ORNAMENTS,
+  PUDDLES,
+  RACE_COURSE,
+  RACE_GATE_R,
+  RACE_START,
+  RAMPS,
+  ROUNDS_STAR_TIMES,
+  ROUNDS_TASKS,
+  SEEK_FIND_R,
+  SEEK_ROUNDS,
+  type HideSpot,
+} from './missions';
+import { canSpot, createWildlife, MOCK_SONGS, updateWildlife, type Wild } from './wildlife';
+import type { SpeciesId } from '../content/wildlife';
 
 /* ---------------------------------------------------------------------------------------- */
 /* Actors                                                                                     */
@@ -28,7 +55,9 @@ export interface HubDog {
   vy: number;
   faceX: number;
   phase: number;
-  state: 'follow' | 'fetch' | 'return' | 'rest' | 'sniff' | 'chase' | 'skunk' | 'cat' | 'treed';
+  state: 'follow' | 'fetch' | 'return' | 'rest' | 'sniff' | 'chase' | 'skunk' | 'cat' | 'treed' | 'truck';
+  /** Riding in the back of Dad's truck (state 'truck'), once it's hopped up. */
+  inBed?: boolean;
   /** The cat it's after (state 'cat'), and seconds left barking up the tree ('treed'). */
   chaseCat: string | null;
   treedT: number;
@@ -69,7 +98,7 @@ export interface CatSpot {
 export const TRAMPOLINE = { x: 810, y: 1000, rx: 38, ry: 18, mat: 14 };
 
 /** Seconds a big trampoline jump lasts. */
-const BIG_JUMP = 0.95;
+export const BIG_JUMP = 0.95;
 /** Seconds in the air off a ramp. */
 export const AIR_TIME = 0.62;
 /** How much quicker you go on a road or path. */
@@ -121,6 +150,8 @@ export interface Ball {
   flight: number;
   landed: boolean;
   held: string | null;
+  /** Jay throws a football, not the tennis ball. */
+  football?: boolean;
 }
 
 /** A harmless little garter snake, out in Grandpa's grass. Grandpa disagrees about "harmless". */
@@ -135,7 +166,7 @@ export interface Snake {
   speed: number;
   t: number;
   phase: number;
-  /** Axel's after it: off it goes, quick. */
+  /** Axle's after it: off it goes, quick. */
   fleeing: boolean;
   scared: boolean;
 }
@@ -190,8 +221,12 @@ export type HubAction =
   | { kind: 'task'; label: string; task: string }
   | { kind: 'pickup'; label: string; item: string }
   | { kind: 'sunday'; label: string }
+  | { kind: 'workshop'; label: string }
+  | { kind: 'eggs'; label: string }
+  | { kind: 'truck'; label: string }
   | { kind: 'moto'; label: string }
-  | { kind: 'jump'; label: string };
+  | { kind: 'jump'; label: string }
+  | { kind: 'hatday'; label: string };
 
 export type HubEvent =
   | { type: 'ornament'; id: string; x: number; y: number; count: number }
@@ -208,6 +243,10 @@ export type HubEvent =
   | { type: 'huntItem'; id: string; text: string; x: number; y: number; left: number }
   | { type: 'huntReady' }
   | { type: 'sunday' }
+  | { type: 'workshop' }
+  | { type: 'eggs'; n: number }
+  | { type: 'truck'; on: boolean }
+  | { type: 'parade'; count: number }
   | { type: 'moto'; partner: string; ride: boolean }
   | { type: 'raceGo' }
   | { type: 'snake'; x: number; y: number; chased: boolean }
@@ -221,7 +260,18 @@ export type HubEvent =
   | { type: 'raceRival'; name: string }
   | { type: 'raceDone'; ride: RideId; seconds: number; won: boolean; rival: string; rivalSeconds: number | null }
   | { type: 'yip'; x: number; y: number }
-  | { type: 'pupPet'; name: string; text: string; x: number; y: number };
+  | { type: 'pupPet'; name: string; text: string; x: number; y: number }
+  | { type: 'wild'; species: SpeciesId; x: number; y: number }
+  | { type: 'mimic'; song: string; x: number; y: number }
+  | { type: 'ants'; x: number; y: number }
+  | { type: 'tumbleweed'; x: number; y: number }
+  | { type: 'barrelsGo' }
+  | { type: 'barrelRound'; n: number; x: number; y: number }
+  | { type: 'barrelKnock'; x: number; y: number }
+  | { type: 'barrelsDone'; seconds: number; penalty: number; knocks: number }
+  | { type: 'seekFound'; who: string; where: string; round: number; x: number; y: number }
+  | { type: 'seekDone'; seconds: number; sniffs: number; who: string }
+  | { type: 'hatday' };
 
 export interface RoundsState {
   kind: 'rounds';
@@ -256,10 +306,85 @@ export interface RaceState {
   rivalDone: number | null;
 }
 
-export type Mission = RoundsState | HuntState | RaceState | null;
+export interface BarrelState {
+  kind: 'barrels';
+  t: number;
+  countdown: number;
+  /** Next barrel to go round (BARRELS.length: run it home). */
+  next: number;
+  /** How far round the current barrel you've gone (radians, signed). */
+  sweep: number;
+  lastAng: number | null;
+  penalty: number;
+  knocks: number;
+  /** Per barrel: seconds before it can be knocked again, and how much it's rocking. */
+  knockCD: number[];
+  wobble: number[];
+}
+
+export interface SeekState {
+  kind: 'seek';
+  t: number;
+  round: number;
+  /** Who's hiding (Jay, or Natalie when Jay is the one seeking). */
+  hider: FamilyId;
+  spot: HideSpot;
+  used: Set<string>;
+  /** Seconds left with eyes shut, counting (you can't move). */
+  countT: number;
+  sniffs: number;
+  /** Seconds left of Axle pointing the way. */
+  sniffT: number;
+  warmth: 'start' | 'warmer' | 'colder' | 'hot';
+  warmT: number;
+  lastD: number;
+}
+
+export type Mission = RoundsState | HuntState | RaceState | BarrelState | SeekState | null;
+
+/** A tumbleweed bowling across the place on the west wind. */
+export interface Tumbleweed {
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx: number;
+  vy: number;
+  t: number;
+  spin: number;
+  hop: number;
+  kicked: boolean;
+}
+
+/** Where everyone stands for Hat Day, round the front of the big tree. */
+const LAWN_SPOTS = [
+  { x: 1122, y: 438 },
+  { x: 1166, y: 418 },
+  { x: 1256, y: 418 },
+  { x: 1300, y: 438 },
+];
+const LAWN_EXPLORER = { x: 1211, y: 470 };
+const LAWN_DOGS = [
+  { x: 1150, y: 486 },
+  { x: 1274, y: 486 },
+];
 
 /** The long table under the Barn 89 string lights (see ranch.ts). */
 export const LONG_TABLE = { x: 1670, y: 2890 };
+/** Dad's big white truck beside the main house (see ranch.ts), its tailgate, and the bed. */
+export const DAD_TRUCK = { x: 548, y: 790 };
+const TAILGATE = { x: 548, y: 718 };
+const TRUCK_BED = [
+  { x: 539, y: 752 },
+  { x: 558, y: 768 },
+];
+/** Seconds before the hens have more eggs for Mom. */
+export const EGG_WAIT = 40;
+/** How many barn cats fall in behind Natalie before it counts as a parade. */
+export const PARADE = 3;
+
+/** The half-painted cabinet outside Grandpa's workshop, where the Blue Star workshop starts. */
+export const WORKSHOP = { x: 1792, y: 696 };
 /** Where people sit for Sunday breakfast: three behind the table, the rest in front. */
 const TABLE_SEATS = [
   { x: 1612, y: 2850 },
@@ -291,7 +416,7 @@ const CAT_REST: Record<Personality, [number, number]> = {
 };
 
 /** How long the dogs put up with you standing still before going off to sniff something. */
-const SNIFF_AFTER: Record<string, number> = { axel: 8, annie: 18 };
+const SNIFF_AFTER: Record<string, number> = { axle: 8, annie: 18 };
 
 const PET_LINES: Record<Personality, string[]> = {
   hungry: ['{n} purrs and follows you, just in case you have snacks.', '{n} head-bonks your boots. Snacks were implied.'],
@@ -339,6 +464,20 @@ export class Homestead {
   onPath = false;
   /** Birds, rabbits and butterflies. */
   critters: Critter[] = createCritters();
+  /** The Big Country wildlife (see wildlife.ts), and which species are already in the field guide. */
+  wild: Wild[] = createWildlife();
+  wildSeen: Set<string>;
+  /** Every member of the family has been beaten at their own game: Hat Day is on (set by the app). */
+  hatDayOpen = false;
+  /** The family is gathered on the front lawn for Hat Day (rather than at the long table). */
+  gatheredAt: 'table' | 'lawn' = 'table';
+  tumbleweed: Tumbleweed | null = null;
+  /** Seconds until a tumbleweed might next blow through. */
+  tumbleT = 50;
+  /** Seconds stood on the fire ant mound, and seconds left hopping about afterwards. */
+  private antT = 0;
+  ouchT = 0;
+  private mockSong = -1;
   private splashT = 0;
   /** Road and path segments, for the "paths are quicker" check. */
   private pathSegs: { ax: number; ay: number; bx: number; by: number; r: number }[] = [];
@@ -346,6 +485,8 @@ export class Homestead {
   /** Seconds until a snake might next turn up near Grandpa. */
   snakeT = 35;
   skunk: Skunk | null = null;
+  /** Seconds before places can be discovered (so the welcome isn't talked over). */
+  holdFinds = 0;
   /** Seconds until a skunk might next wander by. */
   skunkT = 70;
   /** Seconds until a dog might next go after a cat. */
@@ -353,6 +494,13 @@ export class Homestead {
   /** Seconds bouncing on the trampoline, and what's left of a big jump. */
   trampT = 0;
   bigJumpT = 0;
+  /** Seconds until the hens have eggs for Mom again. */
+  eggT = 0;
+  /** Grandpa calling out something cheerful: what, and seconds left on the bubble. */
+  grandpaSays: { text: string; t: number } | null = null;
+  private sayT = 6;
+  /** Natalie's cat parade got its toast this visit. */
+  private paraded = false;
   private events: HubEvent[] = [];
   private rng = new Rng(89);
   /** Separate stream for ambient behaviour so it never shifts the games' dice. */
@@ -365,7 +513,7 @@ export class Homestead {
 
   constructor(
     readonly shared: SharedWorld,
-    opts: { explorer: FamilyId; ornaments: string[]; discoveries: string[]; huntFound: string[] },
+    opts: { explorer: FamilyId; ornaments: string[]; discoveries: string[]; huntFound: string[]; wildlife?: string[] },
   ) {
     this.map = shared.map;
     this.family = new FamilyLife(shared.world, (a, t, s, dt) => this.moveAgent(a, t, s, dt, 10), this.life);
@@ -373,6 +521,7 @@ export class Homestead {
     this.ornaments = new Set(opts.ornaments);
     this.discovered = new Set(opts.discoveries);
     this.huntFound = new Set(opts.huntFound);
+    this.wildSeen = new Set(opts.wildlife ?? []);
     this.pen = this.map.pens.find((p) => p.id === 'roundPen')!;
     for (const r of this.map.roads)
       for (let i = 0; i + 1 < r.points.length; i++) {
@@ -462,6 +611,21 @@ export class Homestead {
   setExplorer(id: FamilyId): void {
     this.explorer = id;
     this.placeNpcs();
+    // Whatever the last explorer had going (dogs in the truck, a cat parade) ends here.
+    for (const d of this.dogs) if (d.state === 'truck') this.unloadDog(d);
+    for (const c of this.cats) if (c.state === 'follow') c.t = 0;
+  }
+
+  /**
+   * Where Grandpa is, if he's humming right now: out and about, or walking around as the
+   * explorer. He stops to talk to you, to eat, and when there's a snake.
+   */
+  hummer(): Vec | null {
+    if (this.gathered) return null;
+    if (this.explorer === 'grandpa') return this.mission?.kind === 'race' ? null : this.player;
+    const g = this.npcs.find((n) => n.who === 'grandpa');
+    if (!g || g.spookT > 0 || g.attending || g.outing) return null;
+    return g;
   }
 
   private placeNpcs(): void {
@@ -498,9 +662,11 @@ export class Homestead {
     this.ball = null;
   }
 
-  /** Bring the family to the long table (or send everyone back to what they were doing). */
-  gather(on: boolean): void {
+  /** Bring the family to the long table, or the front lawn for Hat Day (or send everyone back). */
+  gather(on: boolean, at: 'table' | 'lawn' = 'table'): void {
     this.gathered = on;
+    this.gatheredAt = at;
+    this.tumbleweed = null;
     this.snake = null;
     this.skunk = null;
     this.family.reset(this.npcs, !on);
@@ -508,22 +674,28 @@ export class Homestead {
       for (const d of this.dogs) d.state = 'follow';
       return;
     }
+    const lawn = at === 'lawn';
+    const seats = lawn ? LAWN_SPOTS : TABLE_SEATS;
+    const mid = lawn ? HAT_LAWN : LONG_TABLE;
     this.npcs.forEach((n, i) => {
-      const seat = TABLE_SEATS[i % TABLE_SEATS.length];
+      const seat = seats[i % seats.length];
       n.x = n.px = seat.x;
       n.y = n.py = seat.y;
-      n.faceX = seat.x < LONG_TABLE.x ? 1 : -1;
+      n.faceX = seat.x < mid.x ? 1 : -1;
       n.waveT = 0;
     });
     const p = this.player;
-    p.x = p.px = EXPLORER_SEAT.x;
-    p.y = p.py = EXPLORER_SEAT.y;
+    const me = lawn ? LAWN_EXPLORER : EXPLORER_SEAT;
+    p.x = p.px = me.x;
+    p.y = p.py = me.y;
     p.vx = p.vy = 0;
-    p.faceX = -1;
-    const spots = [
-      { x: 1772, y: 2930 },
-      { x: 1575, y: 2945 },
-    ];
+    p.faceX = lawn ? 1 : -1;
+    const spots = lawn
+      ? LAWN_DOGS
+      : [
+          { x: 1772, y: 2930 },
+          { x: 1575, y: 2945 },
+        ];
     this.dogs.forEach((d, i) => {
       d.x = d.px = spots[i].x;
       d.y = d.py = spots[i].y;
@@ -550,9 +722,9 @@ export class Homestead {
 
   endMission(): void {
     this.mission = null;
-    // A rival heads home after the race.
+    // A rival heads home after the race; whoever was hiding comes out.
     for (const n of this.npcs) {
-      if (n.outing !== 'race') continue;
+      if (n.outing !== 'race' && n.outing !== 'seek') continue;
       n.outing = null;
       n.target = { ...n.stop.at };
       n.path = null;
@@ -586,6 +758,62 @@ export class Homestead {
     return m?.kind === 'race' ? (this.npcs.find((n) => n.who === m.rival) ?? null) : null;
   }
 
+  /** Mom's Barrel Pattern: line up at the arena gate. */
+  startBarrels(): void {
+    this.family.reset(this.npcs, false);
+    this.mission = { kind: 'barrels', t: 0, countdown: 3, next: 0, sweep: 0, lastAng: null, penalty: 0, knocks: 0, knockCD: BARRELS.map(() => 0), wobble: BARRELS.map(() => 0) };
+    this.teleport(BARREL_START.x, BARREL_START.y);
+    this.player.faceX = 1;
+  }
+
+  /** Hide and Seek: you count at home base while they hide somewhere on the place. */
+  startSeek(): void {
+    this.family.reset(this.npcs, false);
+    const hider: FamilyId = this.explorer === 'jay' ? 'natalie' : 'jay';
+    this.teleport(HOME_BASE.x, HOME_BASE.y + 30);
+    const m: SeekState = { kind: 'seek', t: 0, round: 0, hider, spot: HIDE_SPOTS[0], used: new Set(), countT: 3, sniffs: 0, sniffT: 0, warmth: 'start', warmT: 1, lastD: 0 };
+    this.mission = m;
+    this.hide(m);
+  }
+
+  /** The hider picks somewhere new, well away from wherever you are now. */
+  private hide(m: SeekState): void {
+    const p = this.player;
+    const fresh = HIDE_SPOTS.filter((s) => !m.used.has(s.id) && dist(s, p) > 650);
+    const pool = fresh.length ? fresh : HIDE_SPOTS.filter((s) => !m.used.has(s.id));
+    m.spot = pool[Math.floor(this.life.next() * pool.length)] ?? HIDE_SPOTS[0];
+    m.used.add(m.spot.id);
+    m.lastD = dist(p, m.spot);
+    m.warmth = 'start';
+    m.warmT = 1;
+    m.sniffT = 0;
+    const n = this.npcs.find((x) => x.who === m.hider);
+    if (n) {
+      n.outing = 'seek';
+      n.x = n.px = m.spot.x;
+      n.y = n.py = m.spot.y;
+      n.target = null;
+      n.path = null;
+      n.busyT = 0;
+    }
+  }
+
+  /** Who's hiding, as a family member on the homestead. */
+  seekHider(): Npc | null {
+    const m = this.mission;
+    return m?.kind === 'seek' ? (this.npcs.find((n) => n.who === m.hider) ?? null) : null;
+  }
+
+  /** Axle sniffs out the hider: he barks and points the way for a few seconds. */
+  sniff(): void {
+    const m = this.mission;
+    if (m?.kind !== 'seek' || m.countT > 0) return;
+    m.sniffs++;
+    m.sniffT = 4.5;
+    const axel = this.dogs.find((d) => d.def.id === 'axle');
+    if (axel) this.emit({ type: 'bark', x: axel.x, y: axel.y });
+  }
+
   /** Marker for the hunt hint: the current item while a hint is showing. */
   huntTarget(): Vec | null {
     const m = this.mission;
@@ -611,10 +839,12 @@ export class Homestead {
     p.py = p.y;
     const wasRiding = !!this.family.moto?.player;
     // Held at the start line until "go".
-    const held = this.mission?.kind === 'race' && this.mission.countdown > 0;
+    const mm = this.mission;
+    const held = (mm?.kind === 'race' && mm.countdown > 0) || (mm?.kind === 'barrels' && mm.countdown > 0) || (mm?.kind === 'seek' && mm.countT > 0);
     // Paths and roads are a little quicker going (races keep everyone on even terms).
     this.onPath = this.isOnPath(p.x, p.y);
-    if (this.mission?.kind !== 'race') p.maxSpeed = this.speedBase * (this.onPath ? PATH_BOOST : 1);
+    // Grandpa walks everywhere like he's late for something.
+    if (this.mission?.kind !== 'race') p.maxSpeed = this.speedBase * (this.onPath ? PATH_BOOST : 1) * (this.explorer === 'grandpa' && !this.ride ? 1.1 : 1);
     if (!wasRiding && !held) updatePlayer(p, input, this.shared.world, dt);
     this.family.update(this.npcs, this.player, dt, this.gathered);
     const ride = this.family.moto;
@@ -633,6 +863,8 @@ export class Homestead {
       this.emit({ type: 'moto', partner: '', ride: false });
     }
     this.updateBall(dt);
+    this.eggT = Math.max(0, this.eggT - dt);
+    this.updateGrandpaSays(dt);
     for (const d of this.dogs) this.updateDog(d, dt);
     this.donkeysNotice();
     for (const d of this.donkeys) this.updateDonkey(d, dt);
@@ -643,6 +875,9 @@ export class Homestead {
     this.updatePuddles(dt);
     const scared = updateCritters(this.critters, [p, ...this.dogs], dt, this.life);
     if (scared && this.critters.some((c) => c.kind === 'bird' && c.state === 'flee' && dist(c, p) < 200)) this.emit({ type: 'flutter', x: p.x, y: p.y });
+    this.updateWild(dt);
+    this.updateTumbleweed(dt);
+    this.updateAnts(dt);
     this.updateSnake(dt);
     this.updateSkunk(dt);
     this.maybeChaseCat(dt);
@@ -662,6 +897,8 @@ export class Homestead {
 
   /** Where an activity is right now: with the person who runs it, wherever they've got to. */
   stationPos(a: Activity): Vec {
+    // Never give away a hiding place.
+    if (this.mission?.kind === 'seek' && this.mission.hider === a.who) return a.station;
     const n = this.npcs.find((x) => x.who === a.who);
     return n && !a.fixed ? { x: n.x, y: n.y } : a.station;
   }
@@ -701,13 +938,19 @@ export class Homestead {
       }
       return null;
     }
-    // Racing: eyes on the track.
-    if (m?.kind === 'race') return null;
+    // Racing, running barrels or seeking: eyes on the job.
+    if (m?.kind === 'race' || m?.kind === 'barrels' || m?.kind === 'seek') return null;
     if (m?.kind === 'hunt' && !m.ready) {
       const item = HUNT_ITEMS[m.step];
       if (item && dist(p, item) < 46) return { kind: 'pickup', label: 'Pick up', item: item.id };
     }
     if (!m && dist(p, LONG_TABLE) < 95) return { kind: 'sunday', label: 'Sunday breakfast' };
+    if (!m && this.hatDayOpen && dist(p, HAT_LAWN) < 110) return { kind: 'hatday', label: 'Hat Day' };
+    if (!m && this.explorer === 'megan' && dist(p, CHICKEN_RUN) < CHICKEN_RUN.r + 40) return { kind: 'eggs', label: 'Gather eggs' };
+    if (!m && this.explorer === 'jason' && !this.ride && dist(p, DAD_TRUCK) < 90) {
+      return { kind: 'truck', label: this.dogs.some((d) => d.state === 'truck') ? 'Let the dogs out' : 'Load up the dogs' };
+    }
+    if (!m && dist(p, WORKSHOP) < 58) return { kind: 'workshop', label: this.explorer === 'grandpa' ? 'Into the workshop' : 'Paint with Grandpa' };
     if (this.onTrampoline) return { kind: 'jump', label: 'Jump!' };
     // Jason's motorcycle: Natalie and Jason ride it together.
     const moto = this.family.moto;
@@ -731,7 +974,7 @@ export class Homestead {
     if (pup) return { kind: 'pup', label: `Pet ${pup.name}`, pup };
     if (dist(p, this.pen) < this.pen.r + 60) return { kind: 'carrot', label: 'Offer carrot' };
     // Next to someone with a game, the prompt card is the thing to tap.
-    if (!this.nearStation && !this.ball && this.dogs.some((d) => dist(d, p) < 170)) return { kind: 'ball', label: 'Throw ball' };
+    if (!this.nearStation && !this.ball && this.dogs.some((d) => d.state !== 'truck' && dist(d, p) < 170)) return { kind: 'ball', label: this.explorer === 'jay' ? 'Throw a spiral' : 'Throw ball' };
     return null;
   }
 
@@ -788,6 +1031,34 @@ export class Homestead {
       case 'sunday':
         this.emit({ type: 'sunday' });
         break;
+      case 'hatday':
+        this.emit({ type: 'hatday' });
+        break;
+      case 'workshop':
+        this.emit({ type: 'workshop' });
+        break;
+      case 'eggs': {
+        // A few eggs, if the hens have had a minute since last time.
+        const n = this.eggT > 0 ? 0 : 1 + Math.floor(this.life.next() * 4);
+        if (n) this.eggT = EGG_WAIT;
+        this.player.throwT = 0.4;
+        this.emit({ type: 'eggs', n });
+        break;
+      }
+      case 'truck': {
+        const loaded = this.dogs.some((d) => d.state === 'truck');
+        for (const d of this.dogs) {
+          if (loaded) {
+            if (d.state === 'truck') this.unloadDog(d);
+          } else if (d.state !== 'fetch' && d.state !== 'return') {
+            d.state = 'truck';
+            d.inBed = false;
+            d.path = null;
+          }
+        }
+        this.emit({ type: 'truck', on: !loaded });
+        break;
+      }
     }
   }
 
@@ -796,8 +1067,11 @@ export class Homestead {
   private throwBall(): void {
     const p = this.player;
     const dir = fromAngle(p.heading);
-    let tx = p.x + dir.x * 230;
-    let ty = p.y + dir.y * 230;
+    // Jay's spiral goes a good deal further than a tennis ball.
+    const jay = this.explorer === 'jay';
+    const reach = jay ? 400 : 230;
+    let tx = p.x + dir.x * reach;
+    let ty = p.y + dir.y * reach;
     if (!this.shared.nav.isWalkable(tx, ty)) {
       const s = this.shared.nav.nearestWalkable(tx, ty, 10);
       if (s) {
@@ -808,10 +1082,10 @@ export class Homestead {
         ty = p.y;
       }
     }
-    this.ball = { x: tx, y: ty, fromX: p.x, fromY: p.y - 40, t: 0, flight: 0.6, landed: false, held: null };
+    this.ball = { x: tx, y: ty, fromX: p.x, fromY: p.y - 40, t: 0, flight: jay ? 0.95 : 0.6, landed: false, held: null, football: jay };
     p.throwT = 0.5;
     // The closer dog goes for it; the other one gives chase for the fun of it.
-    const sorted = [...this.dogs].sort((a, b) => dist(a, p) - dist(b, p));
+    const sorted = this.dogs.filter((d) => d.state !== 'truck').sort((a, b) => dist(a, p) - dist(b, p));
     sorted[0].state = 'fetch';
     sorted[0].path = null;
     this.emit({ type: 'throw' });
@@ -906,7 +1180,7 @@ export class Homestead {
         }
       }
     } else if (d.state === 'chase') {
-      // Axel has found another snake.
+      // Axle has found another snake.
       const s = this.snake;
       if (!s) d.state = 'follow';
       else {
@@ -921,6 +1195,21 @@ export class Homestead {
           this.emit({ type: 'bark', x: d.x, y: d.y });
         }
       }
+    } else if (d.state === 'truck') {
+      // Up into the back of Dad's truck, and sit there wagging until he lets them out.
+      const i = this.dogs.indexOf(d);
+      if (!d.inBed) {
+        sp = this.moveAgent(d, TAILGATE, 300, dt, 11);
+        if (dist(d, TAILGATE) < 16) {
+          d.inBed = true;
+          d.x = d.px = TRUCK_BED[i % 2].x;
+          d.y = d.py = TRUCK_BED[i % 2].y;
+          this.emit({ type: 'bark', x: d.x, y: d.y });
+        }
+      } else d.faceX = p.x >= d.x ? 1 : -1;
+      d.wag = 1;
+      // Wander off far enough and they jump down and come along after all.
+      if (dist(p, DAD_TRUCK) > 420) this.unloadDog(d);
     } else if (d.state === 'fetch') {
       if (!b) d.state = 'follow';
       else if (b.landed) {
@@ -981,6 +1270,40 @@ export class Homestead {
     if (d.state === 'fetch' || d.state === 'return') d.wag = 1;
   }
 
+  /** Where Grandpa is (the explorer, or out on the place), unless he's busy being scared or eating. */
+  grandpaAt(): Vec | null {
+    if (this.gathered) return null;
+    if (this.explorer === 'grandpa') return this.player;
+    const g = this.npcs.find((n) => n.who === 'grandpa');
+    return g && g.spookT <= 0 && g.outing !== 'race' ? g : null;
+  }
+
+  /** Every so often, within earshot, Grandpa says something cheerful. Stand idle as him and he wants a job. */
+  private updateGrandpaSays(dt: number): void {
+    if (this.grandpaSays) {
+      this.grandpaSays.t -= dt;
+      if (this.grandpaSays.t <= 0) this.grandpaSays = null;
+    }
+    const at = this.grandpaAt();
+    if (!at || this.mission?.kind === 'race' || (this.explorer !== 'grandpa' && dist(at, this.player) > 380)) return;
+    this.sayT -= dt;
+    if (this.sayT > 0) return;
+    this.sayT = this.life.range(9, 16);
+    const lines = this.explorer === 'grandpa' && this.player.idleT > 4 ? GRANDPA_BUSY : GRANDPA_CHEER;
+    this.grandpaSays = { text: lines[Math.floor(this.life.next() * lines.length)], t: 2.6 };
+  }
+
+  /** Down off the tailgate and back to heel. */
+  private unloadDog(d: HubDog): void {
+    if (d.inBed) {
+      d.x = d.px = TAILGATE.x + (this.dogs.indexOf(d) ? 14 : -14);
+      d.y = d.py = TAILGATE.y;
+    }
+    d.inBed = false;
+    d.state = 'follow';
+    d.path = null;
+  }
+
   private startSniff(d: HubDog): void {
     const p = this.player;
     const a = this.life.range(0, Math.PI * 2);
@@ -1009,7 +1332,8 @@ export class Homestead {
     const spot = { x: this.pen.x + Math.cos(ang) * (this.pen.r - 36), y: this.pen.y + Math.sin(ang) * (this.pen.r - 36) };
     const order = [...this.donkeys].sort((a, b) => dist(a, spot) - dist(b, spot));
     // Donkeys are donkeys: sometimes the closest one simply isn't interested.
-    const stubborn = this.rng.next() < (order[0].def.id === 'yoda' ? 0.45 : 0.2);
+    // Except for Mom. They know who feeds them.
+    const stubborn = this.explorer !== 'megan' && this.rng.next() < (order[0].def.id === 'yoda' ? 0.45 : 0.2);
     const chosen = stubborn ? order[1] : order[0];
     if (stubborn) {
       order[0].state = 'sulk';
@@ -1122,11 +1446,11 @@ export class Homestead {
       g.stayT = this.life.range(...g.stop.stay);
       g.target = { ...g.stop.at };
       g.path = null;
-      const axel = this.dogs.find((d) => d.def.id === 'axel');
-      const chased = !!axel && dist(axel, s) < 600 && (axel.state === 'follow' || axel.state === 'rest' || axel.state === 'sniff');
-      if (axel && chased) {
-        axel.state = 'chase';
-        axel.path = null;
+      const axle = this.dogs.find((d) => d.def.id === 'axle');
+      const chased = !!axle && dist(axle, s) < 600 && (axle.state === 'follow' || axle.state === 'rest' || axle.state === 'sniff');
+      if (axle && chased) {
+        axle.state = 'chase';
+        axle.path = null;
       }
       this.emit({ type: 'snake', x: s.x, y: s.y, chased });
     }
@@ -1309,7 +1633,9 @@ export class Homestead {
     const cy = Math.max(b.y0, Math.min(b.y1, p.y));
     const outside = Math.hypot(p.x - cx, p.y - cy);
     let speed = 70;
-    if (outside < 150 && !this.gathered && d.heartT <= 0 && !(d.state === 'sit' && d.t > 0 && dist(d, p) < 44)) {
+    // Grandpa gets no guarding at all: just wagging, and a dance around his feet.
+    const grandpa = this.explorer === 'grandpa';
+    if (outside < 150 && !this.gathered && (d.heartT <= 0 || grandpa) && !(d.state === 'sit' && d.t > 0 && dist(d, p) < 44)) {
       d.state = 'guard';
       speed = 150;
       if (outside < 1) {
@@ -1317,7 +1643,8 @@ export class Homestead {
         d.target = { x: Math.max(b.x0, Math.min(b.x1, p.x + Math.cos(a) * 38)), y: Math.max(b.y0, Math.min(b.y1, p.y + Math.sin(a) * 18 + 8)) };
       } else d.target = { x: Math.max(b.x0, Math.min(b.x1, cx + (i ? 16 : -16))), y: cy };
       d.yapT -= dt;
-      if (d.yapT <= 0) {
+      if (grandpa) d.heartT = Math.max(d.heartT, 0.3);
+      else if (d.yapT <= 0) {
         d.yapT = this.life.range(0.5, 1.4);
         d.yipT = 0.5;
         this.emit({ type: 'yip', x: d.x, y: d.y });
@@ -1391,7 +1718,14 @@ export class Homestead {
     if (c.state === 'follow') {
       c.t -= dt;
       const d = dist(c, p);
-      if (d > 40) this.stepCat(c, p, d > 200 ? 200 : 120, dt);
+      if (this.explorer === 'natalie') {
+        // Natalie's parade: single file behind her, wherever she goes.
+        const k = this.cats.filter((x) => x.state === 'follow').indexOf(c);
+        const back = fromAngle(p.heading + Math.PI, 46 + k * 26);
+        const spot = { x: p.x + back.x, y: p.y + back.y };
+        const ds = dist(c, spot);
+        if (ds > 8) this.stepCat(c, spot, ds > 160 ? 240 : 150, dt);
+      } else if (d > 40) this.stepCat(c, p, d > 200 ? 200 : 120, dt);
       if (c.t <= 0 || d > 420) {
         c.state = 'walk';
         c.target = c.spots[c.spot];
@@ -1417,7 +1751,20 @@ export class Homestead {
     } else if (c.state === 'rest') {
       // Wake up and look around when someone walks by; skittish ones relocate.
       const d = dist(c, p);
-      if (c.personality === 'shy' && c.lift === 0 && d < 50 && Math.hypot(p.vx, p.vy) > 200) {
+      // Every barn cat on the place gets up and follows Natalie when she walks by (stand still to pet one).
+      if (this.explorer === 'natalie' && c.lift === 0 && !c.refuge && d < 64 && Math.hypot(p.vx, p.vy) > 60 && !this.gathered && this.mission?.kind !== 'race') {
+        c.state = 'follow';
+        c.t = 30;
+        c.emote = 'heart';
+        c.emoteT = 0;
+        const n = this.cats.filter((x) => x.state === 'follow').length;
+        if (n >= PARADE && !this.paraded) {
+          this.paraded = true;
+          this.emit({ type: 'parade', count: n });
+        }
+        return;
+      }
+      if (c.personality === 'shy' && this.explorer !== 'natalie' && c.lift === 0 && d < 50 && Math.hypot(p.vx, p.vy) > 200) {
         c.spot = (c.spot + 1) % c.spots.length;
         c.target = c.spots[c.spot];
         c.state = 'walk';
@@ -1479,6 +1826,14 @@ export class Homestead {
     if (!m) return;
     if (m.kind === 'race') {
       this.updateRace(m, dt);
+      return;
+    }
+    if (m.kind === 'barrels') {
+      this.updateBarrels(m, dt);
+      return;
+    }
+    if (m.kind === 'seek') {
+      this.updateSeek(m, dt);
       return;
     }
     if (m.kind === 'rounds') {
@@ -1548,6 +1903,170 @@ export class Homestead {
     }
   }
 
+  private updateBarrels(m: BarrelState, dt: number): void {
+    for (let i = 0; i < BARRELS.length; i++) {
+      m.knockCD[i] = Math.max(0, m.knockCD[i] - dt);
+      m.wobble[i] = Math.max(0, m.wobble[i] - dt * 1.6);
+    }
+    if (m.countdown > 0) {
+      m.countdown -= dt;
+      if (m.countdown <= 0) this.emit({ type: 'barrelsGo' });
+      return;
+    }
+    m.t += dt;
+    const p = this.player;
+    // Brush a barrel and it rocks (five seconds).
+    BARRELS.forEach((b, i) => {
+      if (m.knockCD[i] > 0 || dist(p, b) > BARREL_KNOCK_R) return;
+      m.knockCD[i] = 1.4;
+      m.wobble[i] = 1;
+      m.penalty += BARREL_PENALTY;
+      m.knocks++;
+      this.emit({ type: 'barrelKnock', x: b.x, y: b.y });
+    });
+    if (m.next < BARRELS.length) {
+      const b = BARRELS[m.next];
+      if (dist(p, b) > BARREL_LOOP_R) {
+        // Wandered off: that loop doesn't count.
+        m.lastAng = null;
+        m.sweep = 0;
+        return;
+      }
+      const a = Math.atan2(p.y - b.y, p.x - b.x);
+      if (m.lastAng !== null) m.sweep += angleDiff(m.lastAng, a);
+      m.lastAng = a;
+      if (Math.abs(m.sweep) >= BARREL_SWEEP) {
+        m.next++;
+        m.sweep = 0;
+        m.lastAng = null;
+        this.emit({ type: 'barrelRound', n: m.next, x: b.x, y: b.y });
+      }
+      return;
+    }
+    // All three: run it home through the gate.
+    if (dist(p, BARREL_START) < 60 || (p.x < 1432 && Math.abs(p.y - BARREL_START.y) < 70)) {
+      this.emit({ type: 'barrelsDone', seconds: m.t + m.penalty, penalty: m.penalty, knocks: m.knocks });
+      m.next = BARRELS.length + 1;
+    }
+  }
+
+  /** How far round the current barrel you've got, 0..1. */
+  barrelProgress(): number {
+    const m = this.mission;
+    return m?.kind === 'barrels' ? Math.min(1, Math.abs(m.sweep) / BARREL_SWEEP) : 0;
+  }
+
+  private updateSeek(m: SeekState, dt: number): void {
+    m.sniffT = Math.max(0, m.sniffT - dt);
+    if (m.countT > 0) {
+      m.countT -= dt;
+      if (m.countT <= 0) m.lastD = dist(this.player, m.spot);
+      return;
+    }
+    if (m.round >= SEEK_ROUNDS) return;
+    m.t += dt;
+    const p = this.player;
+    const d = dist(p, m.spot);
+    // Warmer, colder: checked every second or so, against where you were.
+    m.warmT -= dt;
+    if (m.warmT <= 0) {
+      m.warmT = 0.9;
+      if (d < 230) m.warmth = 'hot';
+      else if (d < m.lastD - 25) m.warmth = 'warmer';
+      else if (d > m.lastD + 25) m.warmth = 'colder';
+      if (Math.abs(d - m.lastD) > 25 || d < 230) m.lastD = d;
+    }
+    if (d > SEEK_FIND_R) return;
+    m.round++;
+    const who = FAMILY[m.hider].name;
+    this.emit({ type: 'seekFound', who, where: m.spot.where, round: m.round, x: m.spot.x, y: m.spot.y });
+    const n = this.seekHider();
+    if (n) n.cheerT = 1.6;
+    if (m.round >= SEEK_ROUNDS) {
+      this.emit({ type: 'seekDone', seconds: m.t, sniffs: m.sniffs, who });
+      return;
+    }
+    // Again! Eyes shut while they find somewhere new.
+    m.countT = 3;
+    this.hide(m);
+  }
+
+  /* --- Wildlife, tumbleweeds, fire ants --------------------------------------------------- */
+
+  private updateWild(dt: number): void {
+    const p = this.player;
+    updateWildlife(this.wild, [p, ...this.dogs], dt, this.life);
+    for (const w of this.wild) {
+      if (this.wildSeen.has(w.sp) || !canSpot(w, p)) continue;
+      this.wildSeen.add(w.sp);
+      this.emit({ type: 'wild', species: w.sp, x: w.x, y: w.y - w.z });
+    }
+    // The mockingbird does impressions. Some of them are of you.
+    const mb = this.wild.find((w) => w.sp === 'mockingbird');
+    if (mb && mb.tint !== this.mockSong) {
+      this.mockSong = mb.tint;
+      const song = MOCK_SONGS[mb.tint];
+      if (dist(mb, p) < 300 && /meow|yip|HEE/.test(song)) this.emit({ type: 'mimic', song, x: mb.x, y: mb.y });
+    }
+  }
+
+  private updateTumbleweed(dt: number): void {
+    let w = this.tumbleweed;
+    const p = this.player;
+    if (!w) {
+      this.tumbleT -= dt;
+      if (this.tumbleT > 0 || this.gathered || this.mission) return;
+      this.tumbleT = this.life.range(70, 140);
+      // In from the west, just off screen, on the wind.
+      const x = p.x - 360;
+      const y = p.y + this.life.range(-90, 90);
+      if (!this.shared.world.isFree(x, y, 14)) return;
+      w = this.tumbleweed = { x, y, px: x, py: y, vx: this.life.range(80, 110), vy: this.life.range(-8, 8), t: 0, spin: 0, hop: 0, kicked: false };
+    }
+    w.px = w.x;
+    w.py = w.y;
+    w.t += dt;
+    w.hop = Math.abs(Math.sin(w.t * 4.2)) * (w.kicked ? 22 : 10);
+    w.spin += (w.vx / 14) * dt;
+    const nx = w.x + w.vx * dt;
+    const ny = w.y + w.vy * dt;
+    if (this.shared.world.isFree(nx, ny, 10)) {
+      w.x = nx;
+      w.y = ny;
+    } else {
+      // Snagged: it rolls off along whatever it hit.
+      w.vy = w.vy >= 0 ? 60 : -60;
+    }
+    if (!w.kicked && dist(w, p) < 26) {
+      w.kicked = true;
+      w.vx += 120;
+      w.vy += (w.y - p.y) * 2;
+      this.emit({ type: 'tumbleweed', x: w.x, y: w.y });
+    }
+    if (w.t > 13 || w.x > 2010) this.tumbleweed = null;
+  }
+
+  private updateAnts(dt: number): void {
+    this.ouchT = Math.max(0, this.ouchT - dt);
+    const p = this.player;
+    const on = !this.ride && !this.gathered && this.mission?.kind !== 'race' && dist(p, FIRE_ANTS) < FIRE_ANTS.r;
+    this.antT = on ? this.antT + dt : 0;
+    if (this.antT < 0.7 || this.ouchT > 0) return;
+    this.antT = 0;
+    this.ouchT = 1.4;
+    // Off the mound, smartly.
+    const d = dist(p, FIRE_ANTS) || 1;
+    const away = d > 1 ? { x: (p.x - FIRE_ANTS.x) / d, y: (p.y - FIRE_ANTS.y) / d } : { x: 0, y: 1 };
+    p.vx = away.x * 320;
+    p.vy = away.y * 320;
+    this.emit({ type: 'ants', x: p.x, y: p.y });
+  }
+
+  /** Hopping about after the fire ants found you. */
+  ouchLift(): number {
+    return this.ouchT > 0 ? Math.abs(Math.sin(this.ouchT * 14)) * 8 * Math.min(1, this.ouchT) : 0;
+  }
+
   private pickUpHuntItem(): void {
     const m = this.mission;
     if (!m || m.kind !== 'hunt' || m.ready) return;
@@ -1572,7 +2091,8 @@ export class Homestead {
         this.emit({ type: 'ornament', id: o.id, x: o.x, y: o.y, count: this.ornaments.size });
       }
     }
-    for (const d of this.map.discoveries) {
+    if (this.holdFinds > 0) this.holdFinds -= dt;
+    else for (const d of this.map.discoveries) {
       if (this.discovered.has(d.id)) continue;
       if (dist(p, d) < d.r) {
         this.discovered.add(d.id);

@@ -1,3 +1,4 @@
+import { PIECES, type Restored } from '../content/blueStar';
 import type { FamilyId, HatKind } from '../content/cast';
 import { cleanNames } from '../content/names';
 import type { BarnPlan } from '../content/sunday';
@@ -22,6 +23,8 @@ export interface Cosmetics {
   dirtbike: boolean;
   /** Grandpa in his golf cart (when he's exploring). */
   golfcart: boolean;
+  /** Everyone wears their Hat Day hat around the homestead. */
+  silly: boolean;
 }
 
 export interface SaveData {
@@ -47,12 +50,22 @@ export interface SaveData {
   seen: string[];
   /** Names the family picked for the barn cats and Grandpa's chihuahuas, by animal id. */
   names: Record<string, string>;
+  /** Species in the Big Country Field Guide (see content/wildlife.ts). */
+  wildlife: string[];
+  /** The family has had its Hat Day. */
+  hatDay: boolean;
+  /** Eggs Mom has gathered from the hens. Just counted. */
+  eggs: number;
+  /** Furniture restored in the Blue Star workshop, by piece id. Never rewarded, just kept. */
+  restored: Record<string, Restored>;
+  /** Family scrapbook: the day each page was pasted in ("2026-11-09"), by page id. */
+  scrapbook: Record<string, string>;
   /** Pass-the-phone Putt-Putt rounds won outright on this device, by family member. */
   familyWins: Record<string, number>;
 }
 
 const KEY = 'barn89.save.v1';
-const FAMILY_IDS: string[] = ['megan', 'jason', 'jay', 'natalie', 'grandpa'];
+const FAMILY_IDS = ['megan', 'jason', 'jay', 'natalie', 'grandpa'];
 
 export function freshSave(): SaveData {
   return {
@@ -69,9 +82,14 @@ export function freshSave(): SaveData {
     hunt: { found: [], done: false },
     barnPlan: null,
     sundays: 0,
-    cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false },
+    cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false, silly: false },
     seen: [],
     names: {},
+    wildlife: [],
+    hatDay: false,
+    eggs: 0,
+    restored: {},
+    scrapbook: {},
     familyWins: {},
   };
 }
@@ -106,7 +124,7 @@ export function normalize(raw: unknown): SaveData {
   };
   return {
     v: 1,
-    explorer: typeof r.explorer === 'string' && FAMILY_IDS.includes(r.explorer) ? (r.explorer as FamilyId) : base.explorer,
+    explorer: typeof r.explorer === 'string' && FAMILY_IDS.includes(r.explorer) ? r.explorer : base.explorer,
     sound: typeof r.sound === 'boolean' ? r.sound : true,
     stars: rec(r.stars),
     best: rec(r.best),
@@ -122,8 +140,38 @@ export function normalize(raw: unknown): SaveData {
     cosmetics: { ...base.cosmetics, ...(r.cosmetics && typeof r.cosmetics === 'object' ? r.cosmetics : {}) },
     seen: arr(r.seen),
     names: cleanNames(r.names),
+    wildlife: arr(r.wildlife),
+    hatDay: r.hatDay === true,
+    eggs: typeof r.eggs === 'number' && isFinite(r.eggs) ? Math.max(0, Math.floor(r.eggs)) : 0,
+    restored: cleanRestored(r.restored),
+    scrapbook: cleanDays(r.scrapbook),
     familyWins: Object.fromEntries(Object.entries(rec(r.familyWins)).filter(([id, n]) => FAMILY_IDS.includes(id) && n > 0)),
   };
+}
+
+/** Keep only well-formed dates ("2026-11-09") keyed by page id. */
+function cleanDays(o: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!o || typeof o !== 'object') return out;
+  for (const [k, v] of Object.entries(o as Record<string, unknown>)) if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) out[k] = v;
+  return out;
+}
+
+/** Keep only restored pieces that still exist, with a colour for every part. */
+function cleanRestored(o: unknown): Record<string, Restored> {
+  const out: Record<string, Restored> = {};
+  if (!o || typeof o !== 'object') return out;
+  const hex = (c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  for (const [id, v] of Object.entries(o as Record<string, unknown>)) {
+    const def = PIECES.find((p) => p.id === id);
+    const r = v as Partial<Restored> | null;
+    if (!def || !r || !Array.isArray(r.parts) || r.parts.length !== def.parts.length || !r.parts.every(hex)) continue;
+    const st = r.star;
+    const star: [number, number] | null =
+      Array.isArray(st) && st.length === 2 && st.every((n) => typeof n === 'number' && n >= 0 && n <= 1) ? [st[0], st[1]] : null;
+    out[id] = { parts: [...r.parts], star };
+  }
+  return out;
 }
 
 export class SaveStore {
@@ -170,7 +218,7 @@ export class SaveStore {
     return { newStars, newBest };
   }
 
-  addTo(list: 'ornaments' | 'discoveries' | 'pets' | 'seen', id: string): boolean {
+  addTo(list: 'ornaments' | 'discoveries' | 'pets' | 'seen' | 'wildlife', id: string): boolean {
     const l = this.data[list];
     if (l.includes(id)) return false;
     l.push(id);

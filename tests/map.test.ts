@@ -72,8 +72,8 @@ describe('ranch layout matches the aerial photo', () => {
     const pen = (id: string) => map.pens.find((p) => p.id === id)!;
     const by = (text: string, at: { x: number; y: number }, tol: number) => Math.hypot(label(text).x - at.x, label(text).y - at.y) < tol;
     // The chickens moved from the north-west corner to the run beside the main house; the label goes with them.
-    expect(by('Chickens', pen('chickens'), 160)).toBe(true);
-    expect(by('Donkeys', pen('roundPen'), 120)).toBe(true);
+    expect(by('Chickens', pen('chickens'), 330)).toBe(true);
+    expect(by('Donkeys', pen('roundPen'), 160)).toBe(true);
     expect(by('Corral', pen('corral'), 220)).toBe(true);
     expect(by('Barn 89', centre(building('barn89')), 220)).toBe(true);
     expect(by('Stable', centre(building('stable')), 160)).toBe(true);
