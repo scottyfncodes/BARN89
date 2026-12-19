@@ -220,6 +220,21 @@ export const DONKEYS: DonkeyDef[] = [
 ];
 
 /**
+ * Christmas morning: a present for each of them under Grandpa's porch tree, out from December 25
+ * through January 6. Each person opens their own (as the one exploring) and wears what was in it
+ * from then on: a bandana in `color`, which is also the colour of their wrapping paper. `to` is
+ * the name on the tag (their own names here, since the tag is from their uncle), and `inside` is
+ * what the tag says once the lid is off. Edit freely; the tag is signed with `GIFT.from`.
+ */
+export const PRESENTS: Record<FamilyId, { to: string; color: string; inside: string }> = {
+  megan: { to: 'Megan', color: '#c23b30', inside: 'A barn red bandana. It goes with the boots, and with everything else out here.' },
+  jason: { to: 'Jason', color: '#d99a2b', inside: 'A bandana the color of fresh split oak. It keeps the sawdust out of your collar.' },
+  jay: { to: 'Jay', color: '#3f9a52', inside: 'A green bandana. It looks fast even when you are standing still.' },
+  natalie: { to: 'Natalie', color: '#e2457c', inside: 'A bandana as pink as your boots. The cats will want one too.' },
+  grandpa: { to: 'Grandpa', color: '#2f63c0', inside: 'A bandana in shop blue, to match the star on the garage.' },
+};
+
+/**
  * The gift tag on the present that opens the game the first time on each device. `merry` is the
  * heading from the first of December through January 6; `anytime` is used the rest of the year.
  */

@@ -57,6 +57,38 @@ describe('saving progress', () => {
   });
 });
 
+describe('Christmas presents and the music switch', () => {
+  it('old saves get music on, no presents opened, and bandanas ready to wear', () => {
+    const s = normalize({ sound: false });
+    expect(s.music).toBe(true);
+    expect(s.presents).toEqual([]);
+    expect(s.cosmetics.bandanas).toBe(true);
+    expect(normalize({ music: false, cosmetics: { bandanas: false } }).music).toBe(false);
+    expect(normalize({ cosmetics: { bandanas: false } }).cosmetics.bandanas).toBe(false);
+  });
+
+  it('only the family can have opened a present, and only once each', () => {
+    expect(normalize({ presents: ['jay', 'jay', 'axle', 7, 'grandpa'] }).presents).toEqual(['jay', 'grandpa']);
+    const mem = new MemStorage();
+    const a = new SaveStore(mem);
+    a.addTo('presents', 'natalie');
+    a.addTo('presents', 'natalie');
+    a.data.music = false;
+    a.save();
+    const b = new SaveStore(mem);
+    expect(b.data.presents).toEqual(['natalie']);
+    expect(b.data.music).toBe(false);
+  });
+
+  it('the bandanas show up in Rewards once the first present is open', () => {
+    const r = REWARDS.find((x) => x.id === 'bandanas')!;
+    const s = freshSave();
+    expect(rewardUnlocked(s, r)).toBe(false);
+    s.presents.push('megan');
+    expect(rewardUnlocked(s, r)).toBe(true);
+  });
+});
+
 describe('animal names', () => {
   it('keeps clean names for animals that can be renamed, and nothing else', () => {
     const s = normalize({ names: { biscuit: '  Sir   Biscuit  ', pip: 'Tiny<script>', annie: 'Bob', yoda: 'Baby', nobody: 'X', pepper: 42, mochi: 'Mochi' } });

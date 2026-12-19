@@ -20,6 +20,24 @@ describe('the real calendar on the homestead', () => {
     expect(at('2027-01-07T12:00').christmas).toBe(false);
   });
 
+  it('puts presents under the tree from Christmas morning to Epiphany, and not a day early', () => {
+    expect(at('2026-12-24T23:59').presents).toBe(false);
+    expect(at('2026-12-25T00:00').presents).toBe(true);
+    expect(at('2026-12-31T12:00').presents).toBe(true);
+    expect(at('2027-01-06T23:00').presents).toBe(true);
+    expect(at('2027-01-07T00:00').presents).toBe(false);
+    expect(at('2026-07-04T12:00').presents).toBe(false);
+  });
+
+  it('knows morning from afternoon from evening', () => {
+    expect(at('2026-06-20T07:30').part).toBe('morning');
+    expect(at('2026-06-20T11:59').part).toBe('morning');
+    expect(at('2026-06-20T12:00').part).toBe('afternoon');
+    expect(at('2026-06-20T20:40').part).toBe('evening');
+    expect(at('2026-12-10T17:30').part).toBe('evening');
+    expect(at('2026-03-01T02:00').part).toBe('evening');
+  });
+
   it('puts pumpkins out in October and the flag out in July', () => {
     expect(at('2026-10-15T12:00').touch).toBe('pumpkins');
     expect(at('2026-07-04T12:00').touch).toBe('flag');

@@ -16,6 +16,8 @@ export class Sfx {
   private humAt = 0;
   private humNext = 0;
   muted = false;
+  /** The background tune can be switched off on its own. */
+  private musicOn = true;
 
   unlock(): void {
     if (!this.ctx) {
@@ -26,7 +28,7 @@ export class Sfx {
       this.master.gain.value = this.muted ? 0 : 0.7;
       this.master.connect(this.ctx.destination);
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.16;
+      this.musicGain.gain.value = this.musicLevel();
       this.musicGain.connect(this.master);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -43,6 +45,17 @@ export class Sfx {
   setMuted(m: boolean): void {
     this.muted = m;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05);
+  }
+
+  /** The background tune on or off; every other sound carries on either way. */
+  setMusic(on: boolean): void {
+    this.musicOn = on;
+    if (this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.08);
+  }
+
+  /** How loud the tune should be right now: off, or stepped back a little under Grandpa's humming. */
+  private musicLevel(): number {
+    return this.musicOn ? 0.16 * (1 - 0.55 * this.humLevel) : 0;
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, when = 0, glideTo?: number): void {
@@ -310,7 +323,7 @@ export class Sfx {
     if (!ctx || !this.musicGain) return;
     const was = this.humLevel;
     this.humLevel = level;
-    if (Math.abs(level - was) > 0.02 || (level === 0 && was !== 0)) this.musicGain.gain.setTargetAtTime(0.16 * (1 - 0.55 * level), ctx.currentTime, 0.3);
+    if (Math.abs(level - was) > 0.02 || (level === 0 && was !== 0)) this.musicGain.gain.setTargetAtTime(this.musicLevel(), ctx.currentTime, 0.3);
     if (level <= 0.01) return;
     const now = ctx.currentTime;
     if (this.humNext < now) this.humNext = now + 0.05;
@@ -363,7 +376,7 @@ export class Sfx {
     const tick = () => {
       if (!this.ctx || !this.musicGain) return;
       while (this.nextNoteTime < this.ctx.currentTime + 0.25) {
-        this.scheduleStep(this.musicStep, this.nextNoteTime);
+        if (this.musicOn) this.scheduleStep(this.musicStep, this.nextNoteTime);
         this.musicStep = (this.musicStep + 1) % 64;
         this.nextNoteTime += 0.2;
       }

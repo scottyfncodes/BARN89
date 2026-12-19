@@ -6,11 +6,18 @@
 /** A small seasonal decoration set out around the place. */
 export type SeasonTouch = 'pumpkins' | 'flag' | null;
 
+/** Morning runs to noon, afternoon to sundown, evening through the night. */
+export type DayPart = 'morning' | 'afternoon' | 'evening';
+
 export interface Season {
   /** After sundown (and before first light): the string lights come on. */
   dusk: boolean;
   /** December through Epiphany: lights on every roof, a little snow. */
   christmas: boolean;
+  /** Christmas morning through Epiphany: the presents are out under Grandpa's porch tree. */
+  presents: boolean;
+  /** Which stretch of the day it is, for how people say hello. */
+  part: DayPart;
   touch: SeasonTouch;
   /** Shown once per season, the first time the homestead is opened in it. */
   note: { key: string; title: string; text: string } | null;
@@ -31,6 +38,8 @@ export function seasonAt(d: Date): Season {
   const h = d.getHours() + d.getMinutes() / 60;
   const dusk = h >= SUNSET[m] - LIGHTS_EARLY || h < FIRST_LIGHT;
   const christmas = m === 11 || (m === 0 && day <= 6);
+  const presents = (m === 11 && day >= 25) || (m === 0 && day <= 6);
+  const part: DayPart = dusk ? 'evening' : h < 12 ? 'morning' : 'afternoon';
   const touch: SeasonTouch = m === 9 ? 'pumpkins' : m === 6 ? 'flag' : null;
   let note: Season['note'] = null;
   if (christmas) {
@@ -41,7 +50,7 @@ export function seasonAt(d: Date): Season {
   } else if (touch === 'flag') {
     note = { key: `season-july-${d.getFullYear()}`, title: 'July at Barn 89', text: "Grandpa's flag is out on the porch for the Fourth." };
   }
-  return { dusk, christmas, touch, note };
+  return { dusk, christmas, presents, part, touch, note };
 }
 
 /**

@@ -25,6 +25,8 @@ import {
   HOME_BASE,
   HUNT_ITEMS,
   ORNAMENTS,
+  PORCH_TREE,
+  PRESENT_R,
   PUDDLES,
   RACE_COURSE,
   RACE_GATE_R,
@@ -226,7 +228,8 @@ export type HubAction =
   | { kind: 'truck'; label: string }
   | { kind: 'moto'; label: string }
   | { kind: 'jump'; label: string }
-  | { kind: 'hatday'; label: string };
+  | { kind: 'hatday'; label: string }
+  | { kind: 'present'; label: string };
 
 export type HubEvent =
   | { type: 'ornament'; id: string; x: number; y: number; count: number }
@@ -271,7 +274,8 @@ export type HubEvent =
   | { type: 'barrelsDone'; seconds: number; penalty: number; knocks: number }
   | { type: 'seekFound'; who: string; where: string; round: number; x: number; y: number }
   | { type: 'seekDone'; seconds: number; sniffs: number; who: string }
-  | { type: 'hatday' };
+  | { type: 'hatday' }
+  | { type: 'present' };
 
 export interface RoundsState {
   kind: 'rounds';
@@ -469,6 +473,8 @@ export class Homestead {
   wildSeen: Set<string>;
   /** Every member of the family has been beaten at their own game: Hat Day is on (set by the app). */
   hatDayOpen = false;
+  /** The explorer's own Christmas present is under the porch tree, still wrapped. */
+  presentWaiting = false;
   /** The family is gathered on the front lawn for Hat Day (rather than at the long table). */
   gatheredAt: 'table' | 'lawn' = 'table';
   tumbleweed: Tumbleweed | null = null;
@@ -946,6 +952,7 @@ export class Homestead {
     }
     if (!m && dist(p, LONG_TABLE) < 95) return { kind: 'sunday', label: 'Sunday breakfast' };
     if (!m && this.hatDayOpen && dist(p, HAT_LAWN) < 110) return { kind: 'hatday', label: 'Hat Day' };
+    if (!m && this.presentWaiting && dist(p, PORCH_TREE) < PRESENT_R) return { kind: 'present', label: 'Open your present' };
     if (!m && this.explorer === 'megan' && dist(p, CHICKEN_RUN) < CHICKEN_RUN.r + 40) return { kind: 'eggs', label: 'Gather eggs' };
     if (!m && this.explorer === 'jason' && !this.ride && dist(p, DAD_TRUCK) < 90) {
       return { kind: 'truck', label: this.dogs.some((d) => d.state === 'truck') ? 'Let the dogs out' : 'Load up the dogs' };
@@ -1033,6 +1040,9 @@ export class Homestead {
         break;
       case 'hatday':
         this.emit({ type: 'hatday' });
+        break;
+      case 'present':
+        this.emit({ type: 'present' });
         break;
       case 'workshop':
         this.emit({ type: 'workshop' });

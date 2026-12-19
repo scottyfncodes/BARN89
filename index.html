@@ -134,7 +134,10 @@
             <em>Change</em>
           </button>
           <div class="title-row">
-            <button id="title-sound" class="link-btn" aria-pressed="true">Sound: on</button>
+            <span class="title-sounds">
+              <button id="title-sound" class="link-btn" aria-pressed="true">Sound: on</button>
+              <button id="title-music" class="link-btn" aria-pressed="true">Music: on</button>
+            </span>
             <span id="title-best" class="best"></span>
           </div>
           <p id="storage-note" class="note" hidden>This browser isn't saving progress (private browsing?). Everything works, it just won't be remembered.</p>
@@ -180,7 +183,10 @@
           <button id="resume-btn" class="big-btn">Keep going</button>
           <div class="btn-row">
             <button id="restart-btn" class="mid-btn">Restart</button>
+          </div>
+          <div class="btn-row">
             <button id="sound-btn" class="mid-btn" aria-pressed="true">Sound: on</button>
+            <button id="music-btn" class="mid-btn" aria-pressed="true">Music: on</button>
           </div>
           <div class="btn-row">
             <button id="howto-btn" class="link-btn">How to play</button>
@@ -292,8 +298,9 @@
           </div>
           <div class="btn-row">
             <button id="menu-sound" class="mid-btn" aria-pressed="true">Sound: on</button>
-            <button id="menu-title" class="mid-btn">Title screen</button>
+            <button id="menu-music" class="mid-btn" aria-pressed="true">Music: on</button>
           </div>
+          <button id="menu-title" class="link-btn small">Back to the title screen</button>
           <button id="menu-gift" class="link-btn small">Read the gift tag again</button>
           <button id="erase-btn" class="link-btn small">Erase progress on this device</button>
         </div>
@@ -337,6 +344,7 @@
 
       <!-- Sunday at the Barn -->
       <section id="sunday" class="screen dialog-screen" hidden>
+        <canvas id="sunday-photo" class="print" role="img" aria-label="The Hat Day family photo" hidden></canvas>
         <div class="dialog" role="dialog" aria-label="Sunday at the Barn">
           <div class="dialog-head">
             <canvas id="sunday-face" aria-hidden="true"></canvas>
@@ -358,14 +366,20 @@
         <div class="gift scrollable">
           <svg class="present" viewBox="0 0 240 150" aria-hidden="true">
             <ellipse cx="120" cy="140" rx="96" ry="8" fill="rgba(40,30,10,.3)"/>
-            <rect x="42" y="58" width="156" height="80" rx="8" fill="#c8443a" stroke="#3b2a20" stroke-width="4"/>
-            <rect x="107" y="58" width="26" height="80" fill="#f2c53d" stroke="#3b2a20" stroke-width="3"/>
+            <!-- What is inside a Christmas present, once its lid is off: tissue paper and a folded bandana. -->
+            <g class="inside">
+              <path d="M54 62 62 40l14 14 12-18 14 18 18-20 18 20 14-18 12 18 14-14 8 22Z" fill="#fffaf0" stroke="#3b2a20" stroke-width="3" stroke-linejoin="round"/>
+              <path class="wrap" d="M84 62q36-52 72 0Z" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
+              <circle cx="120" cy="50" r="2.6" fill="#fffaf0"/><circle cx="108" cy="56" r="2" fill="#fffaf0"/><circle cx="132" cy="56" r="2" fill="#fffaf0"/>
+            </g>
+            <rect class="wrap" x="42" y="58" width="156" height="80" rx="8" stroke="#3b2a20" stroke-width="4"/>
+            <rect class="ribbon" x="107" y="58" width="26" height="80" stroke="#3b2a20" stroke-width="3"/>
             <g class="lid">
-              <rect x="32" y="40" width="176" height="28" rx="8" fill="#de5a4f" stroke="#3b2a20" stroke-width="4"/>
-              <rect x="107" y="40" width="26" height="28" fill="#f2c53d" stroke="#3b2a20" stroke-width="3"/>
-              <path d="M120 40C100 8 62 10 70 30c4 10 30 12 50 10Z" fill="#f2c53d" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
-              <path d="M120 40c20-32 58-30 50-10-4 10-30 12-50 10Z" fill="#f2c53d" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
-              <rect x="110" y="30" width="20" height="16" rx="5" fill="#f7d560" stroke="#3b2a20" stroke-width="3.5"/>
+              <rect class="wrap-lid" x="32" y="40" width="176" height="28" rx="8" stroke="#3b2a20" stroke-width="4"/>
+              <rect class="ribbon" x="107" y="40" width="26" height="28" stroke="#3b2a20" stroke-width="3"/>
+              <path class="ribbon" d="M120 40C100 8 62 10 70 30c4 10 30 12 50 10Z" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
+              <path class="ribbon" d="M120 40c20-32 58-30 50-10-4 10-30 12-50 10Z" stroke="#3b2a20" stroke-width="3.5" stroke-linejoin="round"/>
+              <rect class="ribbon knot" x="110" y="30" width="20" height="16" rx="5" stroke="#3b2a20" stroke-width="3.5"/>
             </g>
           </svg>
           <div class="gift-tag">

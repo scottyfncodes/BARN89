@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FAMILY_ORDER, type FamilyId } from '../src/content/cast';
-import { GRANDPA_BUSY, GRANDPA_CHEER, GREETINGS, HUM_TUNE, PERKS } from '../src/content/explorers';
+import { GRANDPA_BUSY, GRANDPA_CHEER, greeting, GREETINGS, HUM_TUNE, LATER_GREETINGS, PERKS } from '../src/content/explorers';
 import { BACK_YARD, DAD_TRUCK, Homestead, type HubEvent } from '../src/hub/homestead';
 import { CHICKEN_RUN } from '../src/world/ranch';
 import { sharedWorld } from '../src/world/shared';
@@ -31,6 +31,24 @@ describe('who you explore as', () => {
     }
     const text = [...Object.values(PERKS), ...FAMILY_ORDER.flatMap((w) => Object.values(GREETINGS[w]))].join(' ');
     expect(text).not.toMatch(/—/);
+  });
+
+  it('nobody says good morning or asks about breakfast after noon', () => {
+    for (const part of ['afternoon', 'evening'] as const)
+      for (const who of FAMILY_ORDER)
+        for (const other of FAMILY_ORDER) {
+          if (other === who) continue;
+          const line = greeting(who, other, part);
+          expect(line, `${who} to ${other}, ${part}`).toBeTruthy();
+          expect(line, `${who} to ${other}, ${part}`).not.toMatch(/morning|breakfast|—/i);
+        }
+    expect(greeting('megan', 'jay')).toBe(GREETINGS.megan.jay);
+    expect(greeting('megan', 'jay', 'morning')).toMatch(/breakfast/);
+    expect(greeting('megan', 'jay', 'evening')).toMatch(/supper/);
+    expect(greeting('megan', 'natalie', 'evening')).toBe(GREETINGS.megan.natalie);
+    for (const part of ['afternoon', 'evening'] as const)
+      for (const [who, lines] of Object.entries(LATER_GREETINGS[part]))
+        for (const other of Object.keys(lines!)) expect(GREETINGS[who as FamilyId][other as FamilyId], `${who} to ${other}`).toBeTruthy();
   });
 
   it('Grandpa hums when he is out and about, and stops to talk or eat', () => {

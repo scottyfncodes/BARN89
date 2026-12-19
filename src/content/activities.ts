@@ -287,6 +287,7 @@ export const REWARDS: Reward[] = [
   { id: 'bulbs', name: 'Fixed string lights', desc: "Finish Grandpa's Treasure Hunt. Every old bulb at Barn 89 shines again.", how: 'hunt', kind: 'decor' },
   { id: 'hat-boonie', name: 'Field hat', desc: 'Fill the Big Country Field Guide. A proper bush hat with a feather in it.', how: 'wildlife', kind: 'hat', hat: 'boonie' },
   { id: 'silly', name: 'Silly hats', desc: 'From Hat Day. Everybody wears their silly hat around the homestead.', how: 'hatday', kind: 'decor' },
+  { id: 'bandanas', name: 'Christmas bandanas', desc: "A present for each of you under Grandpa's porch tree, from Christmas morning. Open yours and wear what is inside.", how: 'presents', kind: 'decor' },
 ];
 
 /** Stars in Kitten Cowgirl (Natalie's game) that unlock her e-scooter. */
@@ -309,6 +310,7 @@ export function rewardUnlocked(s: SaveData, r: Reward): boolean {
   if (r.how === 'hunt') return s.hunt.done;
   if (r.how === 'wildlife') return s.wildlife.length >= SPECIES_COUNT;
   if (r.how === 'hatday') return s.hatDay;
+  if (r.how === 'presents') return s.presents.length > 0;
   if (r.how === 'ride') return rideUnlocked(s, r.id as RideId);
   return false;
 }
