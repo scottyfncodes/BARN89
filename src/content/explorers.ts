@@ -1,4 +1,5 @@
 import type { FamilyId } from './cast';
+import type { DayPart } from './seasons';
 
 /**
  * Who you explore as changes the place a little: each family member has something only they
@@ -55,8 +56,26 @@ export const GRANDPA_CHEER = ['Beautiful day!', 'Living the dream!', "Can't comp
 /** And when there's nothing in his hands for a minute. */
 export const GRANDPA_BUSY = ['Gotta stay busy!', "Something needs fixing somewhere!", 'Idle hands!'];
 
-export function greeting(who: FamilyId, explorer: FamilyId): string {
-  return GREETINGS[who][explorer] ?? '';
+/**
+ * The hellos above that only make sense before noon, as they're said later in the day. The
+ * homestead keeps real time, so nobody says "Morning" after supper.
+ */
+export const LATER_GREETINGS: Record<Exclude<DayPart, 'morning'>, Partial<Record<FamilyId, Partial<Record<FamilyId, string>>>>> = {
+  afternoon: {
+    megan: { jay: 'Hey, bud. Did you eat lunch?', grandpa: "Afternoon! There's tea in the fridge." },
+    jason: { grandpa: 'Afternoon. Need a hand with anything?' },
+    grandpa: { megan: 'Well, good afternoon.', jason: 'Afternoon. Truck running all right?' },
+  },
+  evening: {
+    megan: { jay: 'Hey, bud. Did you eat supper?', grandpa: "Evening! There's pie left." },
+    jason: { grandpa: 'Evening. Need a hand with anything?' },
+    grandpa: { megan: 'Well, good evening.', jason: 'Evening. Truck running all right?' },
+  },
+};
+
+export function greeting(who: FamilyId, explorer: FamilyId, part: DayPart = 'morning'): string {
+  const later = part === 'morning' ? undefined : LATER_GREETINGS[part][who]?.[explorer];
+  return later ?? GREETINGS[who][explorer] ?? '';
 }
 
 /**

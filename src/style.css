@@ -556,6 +556,14 @@ button {
   justify-content: center;
   margin: 8px 0;
 }
+.title-sounds {
+  display: flex;
+  flex-wrap: wrap;
+}
+.mid-btn:disabled,
+.link-btn:disabled {
+  opacity: 0.45;
+}
 .title-row {
   display: flex;
   justify-content: space-between;
@@ -806,10 +814,36 @@ button {
 #hub-hud .hud-right {
   flex: 0 0 auto;
 }
+/*
+ * Three counts and three buttons on one row, down to the narrowest iPhone. Under 400px the pills
+ * tighten up; under 360px the board button steps aside (the star count opens the board too).
+ */
 @media (max-width: 400px) {
-  #hub-hud .stat-pill {
-    padding: 4px 9px 4px 6px;
+  #hub-hud {
     gap: 4px;
+  }
+  #hub-hud .hud-left,
+  #hub-hud .hud-right {
+    gap: 4px;
+  }
+  #hub-hud .hud-left {
+    flex-wrap: nowrap;
+  }
+  #hub-hud .stat-pill {
+    padding: 4px 7px 4px 4px;
+    gap: 2px;
+    font-size: 15px;
+    border-width: 2px;
+  }
+  #hub-hud .stat-pill .ico,
+  #hub-hud .stat-pill .ico svg {
+    width: 22px;
+    height: 22px;
+  }
+}
+@media (max-width: 359px) {
+  #hub-hud .hud-right [data-open='board'] {
+    display: none;
   }
 }
 .bar {
@@ -1501,6 +1535,41 @@ body[data-scene='woodpile'] #hint {
   background: #f2dfb8;
   border: 2px solid var(--ink);
 }
+/* The Hat Day photo: a print that comes up out of the camera flash, held up over the family in
+   the middle of the space above the dialog. */
+#sunday {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+#sunday .dialog {
+  grid-row: 2;
+}
+.print {
+  /* Placed from the screen height, not the space the dialog leaves, so it holds still when the
+     next line makes the dialog taller. */
+  --w: min(78vw, 340px, calc((100dvh - 205px) * 1.5));
+  grid-row: 1;
+  place-self: start center;
+  margin-top: max(0px, calc((100dvh - 160px - var(--w) / 1.5) / 2 - var(--sat) - 12px));
+  width: var(--w);
+  aspect-ratio: 3 / 2;
+  background: #fffdf7;
+  border: 7px solid #fffdf7;
+  border-bottom-width: 22px;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1.5px rgba(59, 42, 32, 0.45),
+    0 6px 0 rgba(59, 42, 32, 0.28);
+  transform: rotate(-2.2deg);
+}
+.print.developing {
+  animation: develop 1.1s 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes develop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(1.5deg) scale(0.94);
+  }
+}
 #sunday-face[hidden] + .dialog-body {
   padding-left: 2px;
 }
@@ -1946,6 +2015,31 @@ body[data-scene='woodpile'] #hint {
     margin-top: 14px;
   }
 }
+/* Wrapping paper and ribbon: the game's own red and gold, or a Christmas present's own colours. */
+.present .wrap {
+  fill: var(--wrap, #c8443a);
+}
+.present .wrap-lid {
+  fill: var(--wrap-lid, #de5a4f);
+}
+.present .ribbon {
+  fill: var(--ribbon, #f2c53d);
+}
+.present .ribbon.knot {
+  fill: var(--ribbon, #f7d560);
+}
+.present .inside {
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+/* A Christmas present with its lid off: the lid stays gone and what was inside shows. */
+.gift-screen.opened .lid {
+  transform: translate(-10px, -58px) rotate(-12deg);
+  opacity: 0;
+}
+.gift-screen.opened .inside {
+  opacity: 1;
+}
 /* The one authored moment: the lid comes off. */
 .present .lid,
 .gift-tag,
@@ -2141,8 +2235,12 @@ body[data-scene='woodpile'] #hint {
 
 @media (prefers-reduced-motion: reduce) {
   .present .lid,
+  .present .inside,
   .gift-tag,
   .gift .big-btn {
     transition: none;
+  }
+  .print.developing {
+    animation: none;
   }
 }

@@ -26,6 +26,7 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 try {
   await portrait();
   await seasons();
+  await christmasMorning();
   await landscape();
 } finally {
   await browser.close();
@@ -397,7 +398,7 @@ async function portrait() {
     return { got: got.length, painted, empty: document.querySelectorAll('#scrapbook-pages li.empty').length };
   });
   check('every filled page has its photo', book.got === pages.length && book.painted === book.got, JSON.stringify(book));
-  check('empty pages say how to fill them', book.empty === 17 - pages.length);
+  check('empty pages say how to fill them', book.empty === 18 - pages.length);
   await page.screenshot({ path: `${OUT}/p-scrapbook.png` });
   await page.click('#scrapbook [data-close]');
   await page.click('#menu [data-close]');
@@ -430,6 +431,65 @@ async function seasons() {
   const o = await b89(page, () => window.__b89.hubView.decor);
   check('October morning: pumpkins out, no evening, no Christmas', o.touch === 'pumpkins' && !o.evening && !o.holiday);
   check('seasons: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
+async function christmasMorning() {
+  // Christmas Day, on a save that has beaten everybody: presents under the porch tree, the Music
+  // switch, and the Hat Day photo.
+  const { page, ctx, errors } = await newPage(devices['iPhone 13']);
+  const stars = {};
+  for (const id of ['kitten-1', 'kitten-2', 'mower-1', 'mower-2', 'mower-3', 'woodpile-1', 'woodpile-2', 'woodpile-3', 'rounds-1', 'hunt-1']) stars[id] = 2;
+  const save = { v: 1, explorer: 'natalie', seen: ['gift', 'welcome'], stars, hunt: { found: [], done: true } };
+  await page.addInitScript((d) => localStorage.getItem('barn89.save.v1') || localStorage.setItem('barn89.save.v1', JSON.stringify(d)), save);
+  await page.goto(`${BASE}?date=2026-12-25T09:00`);
+  await page.waitForTimeout(600);
+  await tap(page, '#title-music');
+  check('the title screen turns the music off by itself', await b89(page, () => !window.__b89.store.data.music && window.__b89.store.data.sound));
+  await tap(page, '#title-music');
+  await tap(page, '#play-btn');
+  await page.waitForTimeout(500);
+  check('Christmas morning: a present is waiting for whoever is exploring', await b89(page, () => window.__b89.hub.presentWaiting && window.__b89.hubView.presents.size === 0));
+  await b89(page, () => { window.__b89.hub.teleport(1562, 780); window.__b89.hubView.snap(); });
+  await page.waitForTimeout(400);
+  check('the porch tree offers the present', (await page.textContent('#act-label')) === 'Open your present');
+  await tap(page, '#act-btn');
+  await page.waitForTimeout(500);
+  check('the tag has her name on it', (await visible(page, '#gift')) && (await page.textContent('#gift-to')).includes('Natalie'));
+  await page.click('#gift-open');
+  await page.waitForTimeout(1100);
+  check('unwrapping it is remembered', (await b89(page, () => window.__b89.store.data.presents.join())) === 'natalie');
+  await page.screenshot({ path: `${OUT}/p-present.png` });
+  await page.click('#gift-open');
+  await page.waitForTimeout(500);
+  check('she wears what was inside, and the prompt is gone', !(await visible(page, '#gift')) && (await b89(page, () => !window.__b89.hub.presentWaiting)) && (await page.textContent('#act-label')) !== 'Open your present');
+  await page.click('#hub-hud [data-open="menu"]');
+  await page.click('#menu-music');
+  check('the menu has a Music switch of its own', await b89(page, () => !window.__b89.store.data.music && window.__b89.store.data.sound));
+  await page.click('#menu-music');
+  await page.click('#menu [data-close]');
+
+  // Hat Day: the flash fades, and a print of the photo develops over the lawn.
+  await b89(page, () => { window.__b89.hub.teleport(1210, 470); window.__b89.hubView.snap(); });
+  await page.waitForTimeout(400);
+  check('the front lawn offers Hat Day', (await page.textContent('#act-label')) === 'Hat Day');
+  await tap(page, '#act-btn');
+  await page.waitForTimeout(600);
+  let print = false;
+  for (let i = 0; i < 40 && (await visible(page, '#sunday')); i++) {
+    if (!print && (await visible(page, '#sunday-photo'))) {
+      print = true;
+      await page.waitForTimeout(2200);
+      await page.screenshot({ path: `${OUT}/p-hatday-photo.png` });
+      check('the camera flash fades after the photo', await b89(page, () => window.__b89.hubView.flashT <= 0));
+    }
+    await page.click('#sunday-next');
+    await page.waitForTimeout(120);
+  }
+  check('Hat Day hands over a print of the photo', print);
+  await page.waitForTimeout(300);
+  check('Hat Day is in the scrapbook', await b89(page, () => window.__b89.store.data.hatDay && 'hatday' in window.__b89.store.data.scrapbook));
+  check('Christmas morning: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }
 

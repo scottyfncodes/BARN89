@@ -27,6 +27,15 @@ describe('the family scrapbook', () => {
     expect(ids).not.toContain('kitten');
   });
 
+  it('Hat Day gets its own page, pasted in just before Christmas', () => {
+    const s = freshSave();
+    fillPages(s, NOV9);
+    s.hatDay = true;
+    expect(fillPages(s, NOV9).map((p) => p.id)).toEqual(['hatday']);
+    const ids = PAGES.map((p) => p.id);
+    expect(ids.indexOf('hatday')).toBe(ids.indexOf('christmas') - 1);
+  });
+
   it('a page, once in, stays in with its first date', () => {
     const s = freshSave();
     s.stars['putt-1'] = 3;

@@ -3,7 +3,7 @@ import { ACTIVITIES } from '../src/content/activities';
 import { PLAYER_RADIUS } from '../src/games/kitten/player';
 import { Homestead, NPC_ROUTINES, PATH_BOOST, ROOF_PERCH, TRAMPOLINE, TREEHOUSE_PERCHES, type HubEvent } from '../src/hub/homestead';
 import { MOTO_PARKED, MOTO_ROUTE, MOW_LAP, MOWER_PARKED, PUTTING_GREEN, SPORT_SPOTS } from '../src/hub/family';
-import { HUNT_ITEMS, ORNAMENTS, PUDDLES, RACE_COURSE, RACE_GATES, RACE_START, RAMPS, ROUNDS_TASKS } from '../src/hub/missions';
+import { HUNT_ITEMS, ORNAMENTS, PRESENT_R, PUDDLES, RACE_COURSE, RACE_GATES, RACE_START, RAMPS, ROUNDS_TASKS } from '../src/hub/missions';
 import { RIDE_IDS, RIDES, type RideId } from '../src/content/rides';
 import { PORCH_TREE } from '../src/hub/hubView';
 import { NavGrid } from '../src/world/navgrid';
@@ -60,6 +60,20 @@ describe('homestead layout', () => {
     const yard = shared.map.fences.find((f) => f.style === 'picket')!;
     expect(PORCH_TREE.y).toBeGreaterThan(670);
     expect(PORCH_TREE.y).toBeLessThan(yard.points[1][1]);
+  });
+
+  it('your Christmas present can be opened at the porch tree, and only while it is still wrapped', () => {
+    const h = fresh();
+    h.teleport(PORCH_TREE.x, PORCH_TREE.y + 40);
+    run(h, 0.1);
+    expect(h.action?.kind).not.toBe('present');
+    h.presentWaiting = true;
+    run(h, 0.1);
+    expect(h.action).toEqual({ kind: 'present', label: 'Open your present' });
+    expect(run(h, 0.05, true).some((e) => e.type === 'present')).toBe(true);
+    h.teleport(PORCH_TREE.x, PORCH_TREE.y + PRESENT_R + 60);
+    run(h, 0.1);
+    expect(h.action?.kind).not.toBe('present');
   });
 });
 

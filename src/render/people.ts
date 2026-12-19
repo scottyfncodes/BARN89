@@ -728,12 +728,28 @@ function drawPersonRight(ctx: Ctx, L: PersonLook, p: PersonPose): void {
     ctx.fillRect(0, shY + 6, 3.2, 1.1);
   }
   if (L.bandana) {
+    // Tied at the back of the neck, the point hanging down in front the way it's worn out here.
     ctx.beginPath();
-    ctx.moveTo(-4.5, shY);
-    ctx.lineTo(6, shY);
-    ctx.lineTo(2, shY + 5.5);
+    ctx.moveTo(-6.4, shY + 0.6);
+    ctx.lineTo(-9.6, shY + 2.4);
+    ctx.lineTo(-8.2, shY - 0.4);
+    ctx.lineTo(-10, shY - 2.2);
     ctx.closePath();
     fillStroke(ctx, L.bandana, 1);
+    ctx.beginPath();
+    ctx.moveTo(-6.6, shY - 1.4);
+    ctx.quadraticCurveTo(1, shY - 0.2, 8.4, shY - 1.4);
+    ctx.quadraticCurveTo(6.4, shY + 6.4, 1.8, shY + 10.4);
+    ctx.quadraticCurveTo(-3.6, shY + 6.2, -6.6, shY - 1.4);
+    ctx.closePath();
+    fillStroke(ctx, L.bandana, 1.2);
+    // A fold line and a couple of pale dots, so it reads as cloth and not a collar.
+    ctx.fillStyle = 'rgba(255,250,240,0.85)';
+    for (const [dx, dy] of [[-1.6, 2.6], [3.6, 2.4], [1.4, 5.8]]) {
+      ctx.beginPath();
+      ctx.arc(dx, shY + dy, 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Head.

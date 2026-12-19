@@ -25,12 +25,16 @@ export interface Cosmetics {
   golfcart: boolean;
   /** Everyone wears their Hat Day hat around the homestead. */
   silly: boolean;
+  /** Whoever has opened their Christmas present wears the bandana that was in it. */
+  bandanas: boolean;
 }
 
 export interface SaveData {
   v: 1;
   explorer: FamilyId;
   sound: boolean;
+  /** The background tune, on its own switch so the rest can stay on without it. */
+  music: boolean;
   /** Best stars per challenge id. */
   stars: Record<string, number>;
   /** Best score per challenge id. */
@@ -62,6 +66,8 @@ export interface SaveData {
   scrapbook: Record<string, string>;
   /** Pass-the-phone Putt-Putt rounds won outright on this device, by family member. */
   familyWins: Record<string, number>;
+  /** Who has opened their Christmas present from under Grandpa's porch tree. */
+  presents: string[];
 }
 
 const KEY = 'barn89.save.v1';
@@ -72,6 +78,7 @@ export function freshSave(): SaveData {
     v: 1,
     explorer: 'natalie',
     sound: true,
+    music: true,
     stars: {},
     best: {},
     ornaments: [],
@@ -82,7 +89,7 @@ export function freshSave(): SaveData {
     hunt: { found: [], done: false },
     barnPlan: null,
     sundays: 0,
-    cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false, silly: false },
+    cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false, silly: false, bandanas: true },
     seen: [],
     names: {},
     wildlife: [],
@@ -91,6 +98,7 @@ export function freshSave(): SaveData {
     restored: {},
     scrapbook: {},
     familyWins: {},
+    presents: [],
   };
 }
 
@@ -126,6 +134,7 @@ export function normalize(raw: unknown): SaveData {
     v: 1,
     explorer: typeof r.explorer === 'string' && FAMILY_IDS.includes(r.explorer) ? r.explorer : base.explorer,
     sound: typeof r.sound === 'boolean' ? r.sound : true,
+    music: typeof r.music === 'boolean' ? r.music : true,
     stars: rec(r.stars),
     best: rec(r.best),
     ornaments: arr(r.ornaments),
@@ -146,6 +155,7 @@ export function normalize(raw: unknown): SaveData {
     restored: cleanRestored(r.restored),
     scrapbook: cleanDays(r.scrapbook),
     familyWins: Object.fromEntries(Object.entries(rec(r.familyWins)).filter(([id, n]) => FAMILY_IDS.includes(id) && n > 0)),
+    presents: [...new Set(arr(r.presents))].filter((id) => FAMILY_IDS.includes(id)),
   };
 }
 
@@ -218,7 +228,7 @@ export class SaveStore {
     return { newStars, newBest };
   }
 
-  addTo(list: 'ornaments' | 'discoveries' | 'pets' | 'seen' | 'wildlife', id: string): boolean {
+  addTo(list: 'ornaments' | 'discoveries' | 'pets' | 'seen' | 'wildlife' | 'presents', id: string): boolean {
     const l = this.data[list];
     if (l.includes(id)) return false;
     l.push(id);

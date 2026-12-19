@@ -1,5 +1,6 @@
 import { PIECES, type Restored } from '../content/blueStar';
 import { DOGS, FAMILY, type FamilyId, type HatKind } from '../content/cast';
+import { SILLY_HATS } from '../content/hatday';
 import type { PageId } from '../content/scrapbook';
 import type { SaveData } from '../core/save';
 import { COATS } from '../games/kitten/levels';
@@ -124,9 +125,9 @@ function person(ctx: Ctx, who: FamilyId, x: number, y: number, p: Pose = {}): vo
   ctx.restore();
 }
 
-function dog(ctx: Ctx, id: 'annie' | 'axle', x: number, y: number, faceX: number, pose: 'sit' | 'stand' | 'lie' = 'sit'): void {
+function dog(ctx: Ctx, id: 'annie' | 'axle', x: number, y: number, faceX: number, pose: 'sit' | 'stand' | 'lie' = 'sit', hat?: 'party' | 'topper'): void {
   ctx.save();
-  drawDog(ctx, DOGS.find((d) => d.id === id)!, { x, y, faceX, pose, phase: 0, clock: T, wag: 0.6 });
+  drawDog(ctx, DOGS.find((d) => d.id === id)!, { x, y, faceX, pose, phase: 0, clock: T, wag: 0.6, hat });
   ctx.restore();
 }
 
@@ -233,6 +234,90 @@ function stringLights(ctx: Ctx, x0: number, x1: number, y: number, sag: number, 
     ctx.arc(x, yy + 2, 1.5, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+/** The big tree on the front lawn, seen from underneath: the trunk, and the canopy filling the top of the frame. */
+function bigTree(ctx: Ctx, x: number, base: number): void {
+  ctx.save();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 2;
+  ctx.fillStyle = C.wood;
+  ctx.beginPath();
+  ctx.moveTo(x - 13, base);
+  ctx.quadraticCurveTo(x - 7, base - 30, x - 9, 30);
+  ctx.lineTo(x + 9, 30);
+  ctx.quadraticCurveTo(x + 7, base - 30, x + 14, base);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Leaves: one outline round the whole canopy, then the lighter clumps inside it.
+  const clumps: [number, number, number][] = [[-86, 20, 30], [-48, 8, 34], [-6, 4, 38], [40, 8, 34], [80, 18, 30], [-66, 40, 22], [-24, 44, 24], [22, 44, 24], [62, 40, 22]];
+  ctx.beginPath();
+  for (const [dx, y, r] of clumps) {
+    ctx.moveTo(x + dx + r, y);
+    ctx.arc(x + dx, y, r, 0, Math.PI * 2);
+  }
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#4f9440';
+  ctx.fill();
+  ctx.fillStyle = '#69b152';
+  for (const [dx, y, r] of clumps.slice(0, 5)) {
+    ctx.beginPath();
+    ctx.arc(x + dx - r * 0.2, y - r * 0.25, r * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** The tire swing, hanging still. */
+function tireSwing(ctx: Ctx, x: number, top: number, y: number): void {
+  ctx.save();
+  ctx.strokeStyle = '#c9b48a';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x, top);
+  ctx.lineTo(x, y - 8);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(x, y, 9, 8, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = '#33333a';
+  ctx.lineWidth = 4.4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Grandpa's cardboard box, open at last, a stray hat brim over the side. */
+function hatBox(ctx: Ctx, x: number, y: number): void {
+  ctx.save();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1.6;
+  ctx.fillStyle = '#a97f52';
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sx * 13, y - 15);
+    ctx.lineTo(x + sx * 24, y - 21);
+    ctx.lineTo(x + sx * 23, y - 14);
+    ctx.lineTo(x + sx * 13, y - 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#c69a68';
+  ctx.fillRect(x - 13, y - 15, 26, 15);
+  ctx.strokeRect(x - 13, y - 15, 26, 15);
+  ctx.strokeStyle = 'rgba(59,42,32,0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 7, y - 8);
+  ctx.lineTo(x + 7, y - 8);
+  ctx.moveTo(x - 5, y - 5);
+  ctx.lineTo(x + 5, y - 5);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -428,6 +513,23 @@ const SCENES: Record<PageId, (ctx: Ctx, s: SaveData) => void> = {
     const at: [FamilyId, number][] = [['grandpa', 50], ['megan', 86], ['jason', 122], ['jay', 158], ['natalie', 192]];
     for (const [who, x] of at) person(ctx, who, x, GROUND + 18, { faceX: x < W / 2 ? 1 : -1 });
     prop(ctx, { kind: 'longTable', x: W / 2, y: GROUND + 36, w: 190 });
+  },
+
+  hatday(ctx) {
+    day(ctx);
+    bigTree(ctx, 120, GROUND + 8);
+    tireSwing(ctx, 223, 30, GROUND - 26);
+    const crew: [FamilyId, number, Pose][] = [
+      ['megan', 56, {}],
+      ['jason', 88, {}],
+      ['grandpa', 120, { action: 'cheer' }],
+      ['jay', 152, { faceX: -1 }],
+      ['natalie', 184, { faceX: -1, action: 'wave' }],
+    ];
+    for (const [who, x, p] of crew) person(ctx, who, x, GROUND + 28, { ...p, hat: SILLY_HATS[who] });
+    hatBox(ctx, 120, GROUND + 46);
+    dog(ctx, 'annie', 24, GROUND + 40, 1, 'sit', 'party');
+    dog(ctx, 'axle', 216, GROUND + 40, -1, 'sit', 'topper');
   },
 
   christmas(ctx, s) {

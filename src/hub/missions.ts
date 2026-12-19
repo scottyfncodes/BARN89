@@ -215,5 +215,10 @@ export const HIDE_SPOTS: HideSpot[] = [
 /** On the front lawn under the big tree, where the family gathers for Hat Day. */
 export const HAT_LAWN = { x: 1210, y: 452 };
 
+/** Where Grandpa keeps his little porch tree; found ornaments get hung on it. */
+export const PORCH_TREE = { x: 1562, y: 716 };
+/** How close you have to be to open your present under it. */
+export const PRESENT_R = 84;
+
 /** A fire ant mound by the footpath. Stand on it and find out. */
 export const FIRE_ANTS = { x: 1150, y: 1384, r: 20 };

@@ -23,6 +23,7 @@ export type PageId =
   | 'cats'
   | 'skunk'
   | 'sunday'
+  | 'hatday'
   | 'christmas'
   | 'october'
   | 'july';
@@ -138,6 +139,13 @@ export const PAGES: PageDef[] = [
     caption: (s) => `Breakfast at the long table under the string lights. Decided: ${s.barnPlan ? BARN_PLAN_LABEL[s.barnPlan].toLowerCase() : 'nothing yet'}.`,
     hint: 'Sit down for Sunday breakfast at the long table.',
     earned: (s) => s.barnPlan !== null,
+  },
+  {
+    id: 'hatday',
+    title: 'Hat Day',
+    caption: () => 'Everybody under the big tree in the worst hats in Taylor County. Axle wore his best. This one went on the fridge.',
+    hint: 'Beat every one of them at their own game.',
+    earned: (s) => s.hatDay,
   },
   {
     id: 'christmas',

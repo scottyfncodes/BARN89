@@ -1,8 +1,9 @@
 import { ACTIVITIES } from '../content/activities';
-import { FAMILY, type FamilyId, type HatKind } from '../content/cast';
+import { FAMILY, PRESENTS, type FamilyId, type HatKind } from '../content/cast';
 import { clamp, dist, lerp } from '../core/math';
 import { drawDog, drawDonkey } from '../render/animals';
 import { drawEmote, drawKittenFigure, star } from '../render/characters';
+import { shade } from '../render/furniture';
 import { C } from '../render/palette';
 import { drawPerson, paintPortrait, type PersonAction } from '../render/people';
 import { chimneyTop, type BuildingSprites, type TreeSprites } from '../render/sprites';
@@ -13,7 +14,7 @@ import { WorldView, type Box } from '../render/worldView';
 import { MOTO_PARKED, MOTO_RIDERS, MOWER_PARKED, type MotoSeat, type Npc, type Sport } from './family';
 import { AIR_TIME, BIG_JUMP, DAD_TRUCK, TRAMPOLINE, type HubEvent, type Homestead } from './homestead';
 import type { Critter } from './critters';
-import { BARREL_LOOP_R, BARREL_START, BARRELS, HAT_LAWN, HUNT_ITEMS, ORNAMENTS, PUDDLES, RACE_COURSE, RACE_GATE_R, RACE_GATES, RACE_START, RAMPS, ROUNDS_TASKS, type OrnamentDef } from './missions';
+import { BARREL_LOOP_R, BARREL_START, BARRELS, HAT_LAWN, HUNT_ITEMS, ORNAMENTS, PORCH_TREE, PUDDLES, RACE_COURSE, RACE_GATE_R, RACE_GATES, RACE_START, RAMPS, ROUNDS_TASKS, type OrnamentDef } from './missions';
 import { MOCK_SONGS, VULTURE_ALT } from './wildlife';
 import { drawVultureShadow, drawWild } from '../render/wildlife';
 import { SILLY_HATS } from '../content/hatday';
@@ -21,8 +22,7 @@ import { species } from '../content/wildlife';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** Where Grandpa keeps his little porch tree; found ornaments get hung on it. */
-export const PORCH_TREE = { x: 1562, y: 716 };
+export { PORCH_TREE };
 /** The tire swing hanging off the big tree on the north lawn. */
 export const TIRE_SWING = { x: 1248, y: 330 };
 
@@ -42,6 +42,10 @@ export class HubView extends WorldView {
   hatDayCall = false;
   /** Seconds left of the family photo's flash. */
   flashT = 0;
+  /** Christmas morning: the presents are out under the porch tree, and these people have opened theirs. */
+  presents: Set<string> | null = null;
+  /** The explorer's own present is still wrapped: point the way to the tree. */
+  presentCall = false;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -130,6 +134,8 @@ export class HubView extends WorldView {
   }
 
   private dustT = 0;
+  /** Drawn behind the title screen: no pointers to things to go and do. */
+  private backdrop = false;
   /** Seconds until the next note drifts up off Grandpa while he hums. */
   private humT = 0;
   private swing = { a: 0, v: 0 };
@@ -137,6 +143,7 @@ export class HubView extends WorldView {
   update(dt: number, mode: 'title' | 'play'): void {
     const h = this.hub;
     const p = h.player;
+    this.backdrop = mode === 'title';
     if (mode === 'title') this.drift(dt, 1250, 1500, 520, 900);
     else this.follow(p.x, p.y, p.vx, p.vy, dt);
     // A dust trail behind a ride going flat out (not while it's in the air).
@@ -153,7 +160,6 @@ export class HubView extends WorldView {
     s.v += -s.a * 9 * dt;
     s.v *= Math.exp(-dt * 0.6);
     s.a += s.v * dt;
-    this.flashT = Math.max(0, this.flashT - dt);
     // Grandpa humming: a note drifts up off him now and then.
     const hum = h.hummer();
     this.humT -= dt;
@@ -166,6 +172,15 @@ export class HubView extends WorldView {
     if (h.explorer === 'grandpa') {
       for (const d of h.pups) if (d.heartT > 0 && d.state !== 'inside' && Math.random() < dt * 1.2) this.burst('heart', d.x, d.y - 22, '#ef5d84', 30);
     }
+    this.effects(dt);
+  }
+
+  /**
+   * The camera flash and whatever is in the air (sparkle, confetti). These keep moving on their
+   * own while a scene holds everyone still, so the Hat Day photo's flash fades and its confetti falls.
+   */
+  effects(dt: number): void {
+    this.flashT = Math.max(0, this.flashT - dt);
     this.updateParticles(dt);
   }
 
@@ -633,7 +648,16 @@ export class HubView extends WorldView {
           if (h.ornaments.has(o.id) || !inBox(o, v, 30)) continue;
           items.push({ y: o.y, draw: () => drawOrnament(ctx, o, clock) });
         }
-        if (inBox(PORCH_TREE, v, 60)) items.push({ y: PORCH_TREE.y, draw: () => drawPorchTree(ctx, PORCH_TREE.x, PORCH_TREE.y, h.ornaments, clock) });
+        if (inBox(PORCH_TREE, v, 60)) {
+          const opened = this.presents;
+          items.push({
+            y: PORCH_TREE.y,
+            draw: () => {
+              drawPorchTree(ctx, PORCH_TREE.x, PORCH_TREE.y, h.ornaments, clock);
+              if (opened) drawPresents(ctx, PORCH_TREE.x, PORCH_TREE.y, opened);
+            },
+          });
+        }
         if (m?.kind === 'hunt' && !m.ready) {
           const it = HUNT_ITEMS[m.step];
           // Hidden objects only show up close by (or while a hint is lit).
@@ -738,13 +762,33 @@ export class HubView extends WorldView {
       },
       screen: (ctx, left, top, z) => {
         if (!m && !h.gathered) this.familyMarkers(ctx, left, top, z);
-        if (!m && !h.gathered && this.hatDayCall)
+        if (!m && !h.gathered && this.hatDayCall && !this.backdrop)
           this.edgeMarker(ctx, left, top, z, HAT_LAWN.x, HAT_LAWN.y, this.guideRect, (c) => {
             c.fillStyle = C.ink;
             c.font = '900 12px ui-rounded, system-ui, sans-serif';
             c.textAlign = 'center';
             c.textBaseline = 'middle';
             c.fillText('HAT', 0, 1);
+          });
+        if (!m && !h.gathered && this.presentCall && !this.backdrop)
+          this.edgeMarker(ctx, left, top, z, PORCH_TREE.x, PORCH_TREE.y, this.guideRect, (c) => {
+            // A little wrapped box with a bow on top.
+            c.strokeStyle = C.ink;
+            c.lineWidth = 1.5;
+            c.lineJoin = 'round';
+            c.fillStyle = '#c23b30';
+            c.fillRect(-6, -1.5, 12, 8);
+            c.strokeRect(-6, -1.5, 12, 8);
+            c.fillRect(-7.2, -4.6, 14.4, 3.4);
+            c.strokeRect(-7.2, -4.6, 14.4, 3.4);
+            c.fillStyle = '#fff6e2';
+            c.fillRect(-1.3, -4.6, 2.6, 11.1);
+            for (const sx of [-1, 1]) {
+              c.beginPath();
+              c.ellipse(sx * 2.7, -6.6, 2.6, 1.8, sx * -0.5, 0, Math.PI * 2);
+              c.fill();
+              c.stroke();
+            }
           });
         // The family photo's flash.
         if (this.flashT > 0) {
@@ -1284,6 +1328,95 @@ export function drawPorchTree(ctx: Ctx, x: number, y: number, found: Set<string>
   if (found.size >= ORNAMENTS.length) {
     star(ctx, 0, -58, 7 + Math.sin(clock * 3) * 0.6, C.gold);
     ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Where each present sits at the foot of the porch tree (from the tree's base), and how big. */
+const PRESENT_SPOTS: Record<FamilyId, [number, number, number]> = {
+  grandpa: [-27, 4, 1.1],
+  megan: [-13, 11, 0.95],
+  jason: [2, 13, 1.2],
+  jay: [16, 10, 1],
+  natalie: [28, 4, 0.9],
+};
+
+/** The presents under Grandpa's porch tree: one for each of the family, wrapped until its owner opens it. */
+export function drawPresents(ctx: Ctx, x: number, y: number, opened: Set<string>): void {
+  // Back to front, so the ones nearest the camera sit on top.
+  const order = (Object.keys(PRESENT_SPOTS) as FamilyId[]).sort((a, b) => PRESENT_SPOTS[a][1] - PRESENT_SPOTS[b][1]);
+  for (const who of order) {
+    const [dx, dy, s] = PRESENT_SPOTS[who];
+    drawPresent(ctx, x + dx, y + dy, PRESENTS[who].color, opened.has(who), s);
+  }
+}
+
+/** One present: a wrapped box with a ribbon and bow, or the open box with its tissue paper once it's been opened. */
+export function drawPresent(ctx: Ctx, x: number, y: number, color: string, open: boolean, s = 1): void {
+  const ribbon = '#fff3d6';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(0.5, 0.5, 8.5, 2.6, 0, 0, Math.PI * 2);
+  ctx.fillStyle = C.shadow;
+  ctx.fill();
+  if (open) {
+    // The lid, set down beside the box.
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(13, -1.5);
+    ctx.lineTo(13.5, 1);
+    ctx.lineTo(6.5, 2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // The inside of the box, and tissue paper spilling out.
+    ctx.fillStyle = shade(color, 0.62);
+    ctx.fillRect(-6, -10.5, 12, 4);
+    ctx.strokeRect(-6, -10.5, 12, 4);
+    ctx.fillStyle = '#fffaf0';
+    ctx.beginPath();
+    ctx.moveTo(-5, -8);
+    ctx.lineTo(-3.5, -13);
+    ctx.lineTo(-1, -9.5);
+    ctx.lineTo(1.5, -14);
+    ctx.lineTo(3.5, -9.5);
+    ctx.lineTo(5.2, -12);
+    ctx.lineTo(5, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.lineWidth = 1.4;
+  }
+  ctx.fillStyle = color;
+  ctx.fillRect(-6, -8, 12, 8);
+  ctx.strokeRect(-6, -8, 12, 8);
+  ctx.fillStyle = ribbon;
+  ctx.fillRect(-1.3, -8, 2.6, 8);
+  if (!open) {
+    ctx.fillStyle = shade(color, 1.08);
+    ctx.fillRect(-7, -11, 14, 3.4);
+    ctx.strokeRect(-7, -11, 14, 3.4);
+    ctx.fillStyle = ribbon;
+    ctx.fillRect(-1.3, -11, 2.6, 3.4);
+    // The bow.
+    ctx.lineWidth = 1;
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(sx * 2.6, -12.6, 2.6, 1.7, sx * -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, -11.8, 1.3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
   ctx.restore();

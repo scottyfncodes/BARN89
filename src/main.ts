@@ -40,11 +40,12 @@ import {
 import { RIDES, rideForRace, rideOf, type RideId } from './content/rides';
 import { PIECES } from './content/blueStar';
 import { greeting, PERKS } from './content/explorers';
-import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, type FamilyId, type HatKind } from './content/cast';
+import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, PRESENTS, type FamilyId, type HatKind } from './content/cast';
 import { SaveStore } from './core/save';
 import { clockNow, seasonAt } from './content/seasons';
 import { fillPages, PAGES, prettyDay, type PageDef } from './content/scrapbook';
 import { paintPage } from './app/scrapbookView';
+import { shade } from './render/furniture';
 import { BARN_PLAN_LABEL, BARN_PLAN_SIGN, sundayScript, type Beat } from './content/sunday';
 import { PERSONALITIES } from './games/kitten/kittenTypes';
 import { LEVELS } from './games/kitten/levels';
@@ -71,6 +72,7 @@ const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 const store = new SaveStore();
 const sfx = new Sfx();
 sfx.setMuted(!store.data.sound);
+sfx.setMusic(store.data.music);
 const shared = sharedWorld();
 const canvas = $<HTMLCanvasElement>('game');
 const controls = new Controls($('touch'), $('stick-base'), $('stick-knob'));
@@ -176,7 +178,24 @@ function applyLook(): void {
     hubView.hatsOn.clear();
     if (store.data.hatDay && c.silly) for (const id of [...FAMILY_ORDER, 'dogs']) hubView.hatsOn.add(id);
   }
+  syncPresents();
   checkScrapbook();
+}
+
+/**
+ * Christmas morning through Epiphany the presents are out under Grandpa's porch tree, and the one
+ * with the explorer's name on it can be opened. Whoever has opened theirs wears what was inside.
+ */
+function syncPresents(): void {
+  const opened = new Set(store.data.presents);
+  const out = seasonAt(clockNow()).presents;
+  hubView.presents = out ? opened : null;
+  hub.presentWaiting = out && !opened.has(store.data.explorer);
+  hubView.presentCall = hub.presentWaiting;
+  for (const id of FAMILY_ORDER) {
+    if (opened.has(id) && store.data.cosmetics.bandanas) FAMILY[id].look.bandana = PRESENTS[id].color;
+    else delete FAMILY[id].look.bandana;
+  }
 }
 
 // --- Family scrapbook ------------------------------------------------------------------------
@@ -211,6 +230,15 @@ function announcePages(): void {
   );
   sfx.discover();
   hub.holdFinds = Math.max(hub.holdFinds, 4.6);
+}
+
+/** Christmas morning, once for each person: there is something under the tree with their name on it. */
+function announcePresent(): void {
+  if (!hub.presentWaiting || mode !== 'hub' || stack.length || toast.busy || hub.mission) return;
+  if (!store.addTo('seen', `present-note-${store.data.explorer}`)) return;
+  toast.show(`<b>Presents under the tree</b>One of them has your name on it. They are by Grandpa's porch.`, 4.6);
+  sfx.discover();
+  hub.holdFinds = Math.max(hub.holdFinds, 5);
 }
 
 function buildScrapbook(): void {
@@ -454,6 +482,24 @@ function syncSound(): void {
     b.textContent = `Sound: ${store.data.sound ? 'on' : 'off'}`;
     b.setAttribute('aria-pressed', String(store.data.sound));
   }
+  // The tune has its own switch, so the rest of the place can be heard without it.
+  for (const id of ['music-btn', 'menu-music', 'title-music']) {
+    const b = $<HTMLButtonElement>(id);
+    const on = store.data.sound && store.data.music;
+    b.textContent = `Music: ${on ? 'on' : 'off'}`;
+    b.setAttribute('aria-pressed', String(on));
+    b.disabled = !store.data.sound;
+  }
+}
+for (const id of ['music-btn', 'menu-music', 'title-music']) {
+  $(id).addEventListener('click', () => {
+    store.data.music = !store.data.music;
+    store.save();
+    sfx.unlock();
+    sfx.setMusic(store.data.music);
+    syncSound();
+    sfx.click();
+  });
 }
 for (const id of ['sound-btn', 'menu-sound', 'title-sound']) {
   $(id).addEventListener('click', () => {
@@ -543,30 +589,95 @@ $('who-done').addEventListener('click', () => {
 });
 
 // --- The present this game arrives in --------------------------------------------------------
-/** True while it is being opened for the first time (after that it is just a tag to read again). */
-let giftFirst = false;
+/**
+ * What the gift screen is showing: the game itself being opened for the first time, its tag
+ * being read again, or someone's Christmas present from under the porch tree (wrapped, then open).
+ */
+let giftMode: 'first' | 'read' | 'wrapped' | 'unwrapped' = 'read';
+
+/** Dresses the gift screen: the tag's words, the button, and the wrapping paper (the game's own red when none is given). */
+function showGift(t: { to: string; title: string; note: string; button: string; wrap?: string }): void {
+  const el = $('gift');
+  $('gift-to').textContent = t.to;
+  $('gift-from').textContent = GIFT.from;
+  $('gift-title').textContent = t.title;
+  $('gift-note').textContent = t.note;
+  $('gift-open').textContent = t.button;
+  el.classList.remove('opening', 'opened');
+  for (const [k, v] of [['--wrap', t.wrap], ['--wrap-lid', t.wrap && shade(t.wrap, 1.12)], ['--ribbon', t.wrap && '#fff3d6']] as const) {
+    if (v) el.style.setProperty(k, v);
+    else el.style.removeProperty(k);
+  }
+}
 
 function openGift(first: boolean): void {
-  giftFirst = first;
-  $('gift-to').textContent = GIFT.to;
-  $('gift-from').textContent = GIFT.from;
-  $('gift-title').textContent = seasonAt(clockNow()).christmas ? GIFT.merry : GIFT.anytime;
-  $('gift-note').textContent = GIFT.note;
-  $('gift-open').textContent = first ? 'Open it' : 'Close';
-  $('gift').classList.remove('opening');
+  giftMode = first ? 'first' : 'read';
+  showGift({ to: GIFT.to, title: seasonAt(clockNow()).christmas ? GIFT.merry : GIFT.anytime, note: GIFT.note, button: first ? 'Open it' : 'Close' });
   open('gift');
+}
+
+/** The explorer's own present from under Grandpa's porch tree. */
+function openPresent(): void {
+  const who = store.data.explorer;
+  if (store.data.presents.includes(who)) return;
+  giftMode = 'wrapped';
+  toast.clear();
+  showGift({ to: PRESENTS[who].to, title: GIFT.merry, note: 'This one has your name on it.', button: 'Open it', wrap: PRESENTS[who].color });
+  open('gift');
+}
+
+/** The lid is off: what was inside, and it is theirs from here on. */
+function unwrapPresent(): void {
+  const who = store.data.explorer;
+  giftMode = 'unwrapped';
+  const el = $('gift');
+  el.classList.remove('opening');
+  el.classList.add('opened');
+  $('gift-note').textContent = PRESENTS[who].inside;
+  $('gift-open').textContent = 'Put it on';
+  store.addTo('presents', who);
+  store.data.cosmetics.bandanas = true;
+  store.save();
+  sfx.collect();
+}
+
+function wearPresent(): void {
+  close();
+  applyLook();
+  hubView.hatPop(hub.player.x, hub.player.y);
+  const left = FAMILY_ORDER.filter((id) => !store.data.presents.includes(id)).map((id) => FAMILY[id].name);
+  const names = left.length > 1 ? `${left.slice(0, -1).join(', ')} and ${left[left.length - 1]}` : left[0];
+  toast.show(
+    left.length
+      ? `<b>It suits you</b>Still wrapped under the tree: ${names}. Swap who is exploring to open ${left.length > 1 ? 'theirs' : 'it'}.`
+      : '<b>It suits you</b>That is every present opened. Merry Christmas, all of you.',
+    5,
+  );
 }
 
 $('gift-open').addEventListener('click', () => {
   sfx.unlock();
   const el = $('gift');
   if (el.classList.contains('opening')) return;
-  if (!giftFirst) {
+  if (giftMode === 'read') {
     sfx.click();
     close();
     return;
   }
+  if (giftMode === 'unwrapped') {
+    sfx.click();
+    wearPresent();
+    return;
+  }
   sfx.discover();
+  if (giftMode === 'wrapped') {
+    if (reducedMotion) unwrapPresent();
+    else {
+      el.classList.add('opening');
+      setTimeout(unwrapPresent, 560);
+    }
+    return;
+  }
   const next = () => {
     stack.length = 0;
     whoFirst = true;
@@ -896,6 +1007,9 @@ function onHubEvent(e: HubEvent): void {
     case 'hatday':
       openHatDay();
       break;
+    case 'present':
+      openPresent();
+      break;
     case 'huntReady':
       sfx.discover();
       setTimeout(() => toast.show("<b>That's everything!</b>Take it all back to Grandpa.", 4), 3700);
@@ -912,7 +1026,7 @@ function updatePrompt(): void {
       const who = FAMILY[a.who];
       $('prompt-who').textContent = a.title;
       // Who you are changes how they say hello.
-      const hello = greeting(a.who, hub.explorer);
+      const hello = greeting(a.who, hub.explorer, seasonAt(clockNow()).part);
       $('prompt-line').textContent = hub.explorer === a.who ? `${who.name}, this one is yours. Ready?` : `${who.name}: "${hello ? `${hello} ` : ''}${a.line}"`;
       const st = activityStars(store.data, a.id);
       $('prompt-stars').innerHTML = `${starSvg(st.got > 0, 14)} ${st.got}/${st.max}`;
@@ -1085,6 +1199,8 @@ function hubFrame(dt: number): void {
     }
   }
   hubView.update(top ? 0 : dt, 'play');
+  // Hat Day holds everyone still, but the photo's flash still fades and the confetti still falls.
+  if (top && hatDayRunning) hubView.effects(dt);
   hubView.render(top ? 1 : acc / STEP);
   $('hub-stars-n').textContent = String(totalStars(store.data));
   $('hub-orn-n').textContent = `${store.data.ornaments.length}/${ORNAMENT_COUNT}`;
@@ -1193,6 +1309,7 @@ function openHatDay(): void {
   hatAt = 0;
   hatDayRunning = true;
   hubView.hatsOn.clear();
+  show($('sunday-photo'), false);
   hub.gather(true, 'lawn');
   sfx.discover();
   $('sunday').querySelector('.dialog')!.setAttribute('aria-label', 'Hat Day');
@@ -1234,6 +1351,14 @@ function showHatBeat(): void {
     hubView.flashT = 0.6;
     setTimeout(() => hubView.confetti(), 250);
   }
+  // Once it's taken, the print comes up out of the flash and stays for the rest of the scene.
+  const print = $<HTMLCanvasElement>('sunday-photo');
+  const taken = hatBeats.slice(0, hatAt + 1).some((b) => b.photo);
+  if (taken && print.hidden) {
+    show(print, true);
+    print.classList.toggle('developing', !!beat.photo && !reducedMotion);
+    requestAnimationFrame(() => paintPage(print, 'hatday', store.data));
+  } else if (!taken) show(print, false);
   if (who !== 'narrator') requestAnimationFrame(() => paintPortrait(face, FAMILY[who].look, { hat: hubView.sillyHat(who) }));
   $('sunday-choices').innerHTML = '';
   show($('sunday-next'), true);
@@ -1256,6 +1381,7 @@ function closeHatDay(): void {
     announceUnlocks(before);
   }
   $('sunday').querySelector('.dialog')!.setAttribute('aria-label', 'Sunday at the Barn');
+  show($('sunday-photo'), false);
   hub.gather(false);
   close();
   applyLook();
@@ -1365,6 +1491,7 @@ function buildBoard(): void {
     `<li><b>${s.wildlife.length}/${SPECIES_COUNT}</b> wild animals in the field guide</li>`,
     `<li><b>${s.fetches}</b> fetches · <b>${s.carrots}</b> carrots for the donkeys · <b>${s.eggs}</b> eggs gathered by Mom</li>`,
     ...(familyTally() ? [`<li><b>Family rounds won</b> ${familyTally()}</li>`] : []),
+    ...(s.presents.length || seasonAt(clockNow()).presents ? [`<li><b>${s.presents.length}/${FAMILY_ORDER.length}</b> Christmas presents opened</li>`] : []),
     `<li><b>${Object.keys(s.restored).length}/${PIECES.length}</b> pieces restored in the Blue Star workshop</li>`,
     `<li><b>Sunday at the Barn</b> ${s.barnPlan ? `Next chapter: ${BARN_PLAN_LABEL[s.barnPlan].toLowerCase()}.` : 'Pull up a chair at the long table under the string lights, whenever you like.'}</li>`,
   ].join('');
@@ -1456,7 +1583,9 @@ function buildRewards(): void {
               ? `${s.wildlife.length}/${SPECIES_COUNT} spotted`
               : r.how === 'hatday'
                 ? `${beatenCount(s)}/${FAMILY_ORDER.length} beaten`
-                : 'Secret';
+                : r.how === 'presents'
+                  ? 'At Christmas'
+                  : 'Secret';
     let control = '';
     if (got) {
       if (r.kind === 'hat') control = `<button class="toggle ${c.hat === r.hat ? 'on' : ''}" data-hat="${r.hat}">${c.hat === r.hat ? 'Wearing' : 'Wear'}</button>`;
@@ -1468,7 +1597,7 @@ function buildRewards(): void {
         const on = c[r.id as RideId];
         control = `<button class="toggle ${on ? 'on' : ''}" data-flag="${r.id}">${on ? 'On' : 'Off'}</button>`;
       }
-      else if (r.id === 'evening' || r.id === 'holiday' || r.id === 'silly') control = `<button class="toggle ${c[r.id] ? 'on' : ''}" data-flag="${r.id}">${c[r.id] ? 'On' : 'Off'}</button>`;
+      else if (r.id === 'evening' || r.id === 'holiday' || r.id === 'silly' || r.id === 'bandanas') control = `<button class="toggle ${c[r.id] ? 'on' : ''}" data-flag="${r.id}">${c[r.id] ? 'On' : 'Off'}</button>`;
       else control = '<span class="have">Done</span>';
     }
     li.innerHTML = `<div><b>${r.name}</b><small>${got ? r.desc : r.how === 'hunt' ? "Finish Grandpa's Treasure Hunt." : r.desc}</small></div>${got ? control : `<span class="need">${need}</span>`}`;
@@ -1497,7 +1626,7 @@ function buildRewards(): void {
   ul.querySelectorAll<HTMLElement>('[data-flag]').forEach((b) =>
     b.addEventListener('click', () => {
       sfx.click();
-      const f = b.dataset.flag as 'ride' | 'evening' | 'holiday' | 'silly' | RideId;
+      const f = b.dataset.flag as 'ride' | 'evening' | 'holiday' | 'silly' | 'bandanas' | RideId;
       c[f] = !c[f];
       store.save();
       applyLook();
@@ -2206,11 +2335,15 @@ function frame(now: number): void {
   last = now;
   toast.update(dt);
   announcePages();
+  announcePresent();
   // Sundown can arrive mid-visit: look at the clock again now and then.
   seasonT -= dt;
   if (seasonT <= 0) {
     seasonT = 30;
-    if (mode === 'hub') hubView.decor = decor();
+    if (mode === 'hub') {
+      hubView.decor = decor();
+      syncPresents();
+    }
   }
 
   if (mode === 'game' && game) {
