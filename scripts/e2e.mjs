@@ -160,7 +160,7 @@ async function portrait() {
   // Board and map.
   await page.click('#hub-hud [data-open="board"]');
   check('activity board opens', await visible(page, '#board'));
-  check('board lists all ten activities', (await page.locator('#board-list li').count()) === 10);
+  check('board lists all fourteen activities', (await page.locator('#board-list li').count()) === 14);
   check('board shows Hat Day progress for all five', (await page.locator('#hatday-list li').count()) === 5);
   await page.screenshot({ path: `${OUT}/p-board.png` });
   await page.click('#board [data-close]');
@@ -258,6 +258,45 @@ async function portrait() {
   await page.screenshot({ path: `${OUT}/p-results.png` });
   await tap(page, '#home-btn');
   check('results return to the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
+
+  // The barn and arena games. Each station offers its game where it stands.
+  for (const [id, x, y] of [['hoops', 1642, 2800], ['passing', 1952, 2826], ['volley', 1492, 2016], ['batting', 1930, 1596]]) {
+    await b89(page, ([x, y]) => window.__b89.hub.teleport(x, y), [x, y]);
+    await page.waitForTimeout(300);
+    check(`the ${id} station offers its game`, (await b89(page, () => window.__b89.hub.nearStation?.id)) === id);
+  }
+  // Barn Hoops: pull back and down, let go, and the ball is in the air.
+  await b89(page, () => window.__b89.startChallenge('hoops-1'));
+  await page.waitForTimeout(500);
+  check('Barn Hoops starts', (await b89(page, () => window.__b89.game?.challenge)) === 'hoops-1');
+  await drag(page, vw / 2, 500, -18, 30, 250);
+  await page.waitForTimeout(200);
+  check('pulling back and letting go shoots the ball', (await b89(page, () => window.__b89.game.game.shots)) === 1);
+  await page.screenshot({ path: `${OUT}/p-hoops.png` });
+  // Arena Volleyball: the joystick walks you along the sand.
+  await b89(page, () => window.__b89.startChallenge('volley-1'));
+  await page.waitForTimeout(400);
+  const volleyX = await b89(page, () => window.__b89.game.game.you.x);
+  await drag(page, vw / 2, 500, 50, 0, 500);
+  check('Arena Volleyball: dragging right walks toward the net', (await b89(page, () => window.__b89.game.game.you.x)) > volleyX + 20);
+  await page.screenshot({ path: `${OUT}/p-volley.png` });
+  // Batting Practice: a tap during the pitch is a swing.
+  await b89(page, () => window.__b89.startChallenge('batting-1'));
+  await page.waitForFunction(() => window.__b89.game?.challenge === 'batting-1' && window.__b89.game.game.phase === 'pitch', null, { timeout: 8000 });
+  await page.touchscreen.tap(vw / 2, 420);
+  await page.waitForTimeout(100);
+  check('Batting Practice: a tap swings the bat', (await b89(page, () => window.__b89.game.game.swingAt !== null || window.__b89.game.game.last !== null)));
+  await page.screenshot({ path: `${OUT}/p-batting.png` });
+  // Go Long: a tap on the field throws the ball there.
+  await b89(page, () => window.__b89.startChallenge('passing-1'));
+  await page.waitForFunction(() => window.__b89.game?.challenge === 'passing-1' && window.__b89.game.game.phase === 'live', null, { timeout: 8000 });
+  await page.touchscreen.tap(vw / 2, 330);
+  await page.waitForTimeout(100);
+  check('Go Long: a tap on the field throws the ball', (await b89(page, () => window.__b89.game.game.ball !== null)));
+  await page.screenshot({ path: `${OUT}/p-passing.png` });
+  await tap(page, '#pause-btn');
+  await tap(page, '#quit-btn');
+  check('back to the homestead from the arena games', (await b89(page, () => window.__b89.mode)) === 'hub');
 
   // Putt-Putt: pull back and let go.
   await b89(page, () => window.__b89.startChallenge('putt-1'));
@@ -521,7 +560,7 @@ async function landscape() {
   await page.click('#play-btn');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/l-hub.png` });
-  for (const id of ['kitten-1', 'mower-1', 'woodpile-1', 'putt-1', 'puzzle-1']) {
+  for (const id of ['kitten-1', 'mower-1', 'woodpile-1', 'putt-1', 'puzzle-1', 'hoops-1', 'volley-1', 'batting-1', 'passing-1']) {
     await b89(page, (c) => window.__b89.startChallenge(c), id);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/l-${id}.png` });

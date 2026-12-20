@@ -171,6 +171,10 @@ function props(): PropDef[] {
     { kind: 'barrel', x: 1730, y: 1800, w: 15, solid: true },
     { kind: 'barrel', x: 1900, y: 1940, w: 15, solid: true },
     { kind: 'sign', x: 1385, y: 1620, text: 'ARENA', solid: true },
+    // Ball games in the arena's quiet corners: a volleyball net, and home plate for batting practice.
+    { kind: 'volleyNet', x: 1492, y: 1962, w: 92, solid: true },
+    { kind: 'homePlate', x: 1930, y: 1536 },
+    { kind: 'ballBucket', x: 1972, y: 1552, solid: true },
     // Barns.
     { kind: 'roundBale', x: 1950, y: 2390, w: 24, solid: true },
     { kind: 'roundBale', x: 1920, y: 2450, w: 22, solid: true },
@@ -182,6 +186,10 @@ function props(): PropDef[] {
     { kind: 'festoon', x: 1545, y: 2830, w: 250, solid: true },
     { kind: 'festoon', x: 1545, y: 2935, w: 250, solid: true },
     { kind: 'venueSign', x: 1985, y: 2215, solid: true },
+    // Ball games at the barn: a sign and a stray ball by the big door (the hoop is inside), and cones on the grass for football.
+    { kind: 'sign', x: 1596, y: 2754, text: 'HOOPS', solid: true },
+    { kind: 'basketball', x: 1614, y: 2770 },
+    { kind: 'cones', x: 1952, y: 2776, w: 60 },
     // The long table under the lights, where the family gathers now the weddings are done.
     { kind: 'longTable', x: 1670, y: 2890, w: 150, solid: true },
     // A stray half-painted cabinet outside the workshop (the garage under the blue star).

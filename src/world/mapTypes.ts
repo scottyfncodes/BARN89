@@ -114,7 +114,13 @@ export type PropKind =
   /** A clump of prickly pear cactus. */
   | 'pricklyPear'
   /** A fire ant mound (flat, not solid: you can stand on it, briefly). */
-  | 'antMound';
+  | 'antMound'
+  /** The ball games: a basketball left by the barn door, a volleyball net (w wide), home plate, a bucket of baseballs, football cones. */
+  | 'basketball'
+  | 'volleyNet'
+  | 'homePlate'
+  | 'ballBucket'
+  | 'cones';
 
 export interface PropDef {
   kind: PropKind;

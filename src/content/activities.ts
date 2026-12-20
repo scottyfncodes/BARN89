@@ -3,7 +3,7 @@ import type { FamilyId, HatKind } from './cast';
 import { RIDE_IDS, RIDES, rideForRace, type RideId } from './rides';
 import { SPECIES_COUNT } from './wildlife';
 
-export type GameId = 'kitten' | 'mower' | 'woodpile' | 'rounds' | 'hunt' | 'race' | 'putt' | 'puzzle' | 'barrels' | 'seek';
+export type GameId = 'kitten' | 'mower' | 'woodpile' | 'rounds' | 'hunt' | 'race' | 'putt' | 'puzzle' | 'barrels' | 'seek' | 'hoops' | 'volley' | 'batting' | 'passing';
 
 export interface Challenge {
   id: string;
@@ -141,6 +141,59 @@ export const ACTIVITIES: Activity[] = [
     fixed: true,
     challenges: [{ id: 'seek-1', game: 'seek', name: 'Ready or Not', blurb: 'Three rounds. They could be anywhere, from the paddocks to the creek.' }],
   },
+  // The ball games: two at Barn 89, two in the arena.
+  {
+    id: 'hoops',
+    title: 'Barn Hoops',
+    who: 'grandpa',
+    line: 'Hung a hoop in the old barn. Keeps me young! Shoot a few with me?',
+    // At the big door of Barn 89: the hoop is inside.
+    station: { x: 1642, y: 2782 },
+    fixed: true,
+    challenges: [
+      { id: 'hoops-1', game: 'hoops', name: 'Around the Barn', blurb: 'Five spots, two shots from each. The far two count for three.' },
+      { id: 'hoops-2', game: 'hoops', name: 'Beat the Buzzer', blurb: 'Sixty seconds. Every basket moves you back a spot.' },
+    ],
+  },
+  {
+    id: 'passing',
+    title: 'Go Long',
+    who: 'jay',
+    line: "I'll go long. Just put it where I'm going to be.",
+    // On the grass behind Barn 89, east of the string lights.
+    station: { x: 1952, y: 2806 },
+    fixed: true,
+    challenges: [
+      { id: 'passing-1', game: 'passing', name: 'Go Long', blurb: 'Eight plays, two runners, and Annie patrolling the middle.' },
+      { id: 'passing-2', game: 'passing', name: 'Two Dogs Deep', blurb: 'Ten plays, faster routes, and Axle has joined in.' },
+    ],
+  },
+  {
+    id: 'volley',
+    title: 'Arena Volleyball',
+    who: 'natalie',
+    line: 'The arena sand is perfect for volleyball. First to five?',
+    // By the net in the south-west corner of the arena.
+    station: { x: 1492, y: 1998 },
+    fixed: true,
+    challenges: [
+      { id: 'volley-1', game: 'volley', name: 'First to Five', blurb: 'A friendly game. Get under the ball and send it back.' },
+      { id: 'volley-2', game: 'volley', name: 'First to Seven', blurb: 'A longer game against quicker feet and flatter returns.' },
+    ],
+  },
+  {
+    id: 'batting',
+    title: 'Batting Practice',
+    who: 'jason',
+    line: "Grab a bat. I'll pitch, you swing.",
+    // Home plate, in the north-east corner of the arena.
+    station: { x: 1930, y: 1576 },
+    fixed: true,
+    challenges: [
+      { id: 'batting-1', game: 'batting', name: 'Ten Pitches', blurb: 'Fastballs, changeups and the odd slow lob. Count the bases.' },
+      { id: 'batting-2', game: 'batting', name: 'Over the Fence', blurb: 'Twelve pitches, and only home runs count.' },
+    ],
+  },
 ];
 
 /** How-to lines shown on each activity's intro card (HTML, <b> for verbs). */
@@ -198,6 +251,30 @@ export const HOWTO: Record<GameId, string[]> = {
     'The card at the top says if you are getting <b>warmer</b> or <b>colder</b>.',
     'Stuck? <b>Ask Axle</b> to sniff them out. It adds fifteen seconds.',
     'Three rounds. They only show up once you are close, so check behind things.',
+  ],
+  hoops: [
+    '<b>Pull back and down</b> anywhere on the screen, then <b>let go</b> to shoot. Pull further for a harder shot.',
+    'The dots show the start of the arc. Send it <b>up and over</b> so it drops in from above.',
+    'Off the backboard counts. A <b>swish</b> that touches nothing on the way is worth one more.',
+    'The two far spots are worth three.',
+  ],
+  volley: [
+    '<b>Drag left and right</b> to move. Stand on the gold mark and the bump happens by itself.',
+    'Where the ball meets you aims it: <b>in front of you</b> it goes long and flat, <b>behind you</b> it drops just over the net.',
+    'Right overhead is a high, safe return to the middle.',
+    'A ball on your sand, or one you send past the rope, is their point. Win for a star, win by plenty for three.',
+  ],
+  batting: [
+    '<b>Tap</b> to swing. That is all there is to it.',
+    'Meet the ball at the <b>chalk ring</b> over the plate. The closer the timing, the further it goes.',
+    'Three pitches: a fastball, a changeup, and a slow lob that hangs in the air.',
+    'The bat takes a moment to come round, so start a touch early.',
+  ],
+  passing: [
+    'Every play starts with the routes chalked on the grass. Then everyone runs.',
+    '<b>Tap the spot</b> where the ball should come down. A long throw hangs in the air, so aim for where the runner is <b>going</b>.',
+    'A ball that lands nearer a dog than a runner belongs to the dog.',
+    'Stars are for catches. Deep ones and touchdowns score more points.',
   ],
   hunt: [
     'Grandpa gives you a clue. Find the spot, and the lost thing will glint when you are close.',
