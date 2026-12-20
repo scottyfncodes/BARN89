@@ -409,9 +409,31 @@ function syncScreens(): void {
   resize();
 }
 
+// A press that opens a screen must not also press whatever that screen puts under the finger.
+// The action button fires on touch down, so its screen is up before the finger lifts, and the
+// click that follows the lift lands on the new screen: "Open your present" sits right over the
+// gift tag's "Open it", so one tap unwrapped the present before anyone could read the tag.
+let presses = 0;
+let pressing = false;
+let pressToSwallow = -1;
+window.addEventListener('pointerdown', () => { presses++; pressing = true; }, true);
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => { pressing = false; }, true);
+window.addEventListener(
+  'click',
+  (e) => {
+    // A keyboard or scripted click (detail 0) belongs to no press.
+    if (e.detail === 0 || pressToSwallow !== presses) return;
+    pressToSwallow = -1;
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  true,
+);
+
 function open(id: string): void {
   if (top() === id) return;
   stack.push(id);
+  if (pressing) pressToSwallow = presses;
   if (id === 'board') buildBoard();
   else if (id === 'rewards') buildRewards();
   else if (id === 'who') buildWho();

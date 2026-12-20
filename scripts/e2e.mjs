@@ -75,6 +75,16 @@ async function tap(page, sel) {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/** A finger held down for a moment, as a real tap is: the screen an action opens is up before the finger lifts. */
+async function press(page, sel, hold = 120) {
+  const box = await page.locator(sel).boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }] });
+  await page.waitForTimeout(hold);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
 /** First launch is a present: open it and say who is holding the phone (an index into the picker). */
 async function unwrap(page, who) {
   await page.click('#gift-open');
@@ -453,9 +463,11 @@ async function christmasMorning() {
   await b89(page, () => { window.__b89.hub.teleport(1562, 780); window.__b89.hubView.snap(); });
   await page.waitForTimeout(400);
   check('the porch tree offers the present', (await page.textContent('#act-label')) === 'Open your present');
-  await tap(page, '#act-btn');
-  await page.waitForTimeout(500);
+  // "Open it" comes up right under the finger that pressed "Open your present": the one tap must not press both.
+  await press(page, '#act-btn');
+  await page.waitForTimeout(700);
   check('the tag has her name on it', (await visible(page, '#gift')) && (await page.textContent('#gift-to')).includes('Natalie'));
+  check('one tap shows the wrapped present and leaves it wrapped', (await page.textContent('#gift-open')) === 'Open it' && (await b89(page, () => !document.querySelector('#gift').classList.contains('opening') && window.__b89.store.data.presents.length === 0)));
   await page.click('#gift-open');
   await page.waitForTimeout(1100);
   check('unwrapping it is remembered', (await b89(page, () => window.__b89.store.data.presents.join())) === 'natalie');
