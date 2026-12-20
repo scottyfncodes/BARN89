@@ -1,5 +1,5 @@
 import { Rng } from '../core/math';
-import type { BuildingDef, FenceDef, PenDef, PropDef, RanchMap, TreeDef } from './mapTypes';
+import type { BuildingDef, FenceDef, PenDef, Pt, PropDef, RanchMap, TreeDef } from './mapTypes';
 import { pruneTrees } from './solids';
 
 /**
@@ -32,6 +32,32 @@ export const CORRAL = { x: 1320, y: 2510, r: 130 };
 export const ROUND_PEN = { x: 1180, y: 1790, r: 110 };
 /** The chicken run, in the middle of the clearing south-east of the treehouse. */
 export const CHICKEN_RUN = { x: 1320, y: 1090, r: 82 };
+
+/**
+ * The creek, traced from the red streak in the aerial: in from the north-west woods, through the
+ * fishing hole, and out south toward the property line. Mostly a dry bed of red dirt and smooth
+ * rock with a trickle down the middle; after rain it runs.
+ */
+export const CREEK: Pt[][] = [
+  [[0, 1870], [100, 1962], [185, 2062], [240, 2180], [270, 2290], [315, 2410], [355, 2522], [392, 2592]],
+  [[606, 2622], [662, 2712], [730, 2810], [800, 2912], [860, 3010], [900, 3090]],
+];
+export const CREEK_W = 34;
+/** The kids' trails through the creek woods (see the roads). */
+export const CREEK_TRAILS: Pt[][] = [
+  // Round the west bank of the hole and south to the hidden clearing.
+  [[330, 2600], [312, 2680], [300, 2760], [304, 2840]],
+  // East along the bank from the fishing trail to the dry creek.
+  [[520, 2500], [620, 2540], [720, 2520], [810, 2470], [850, 2436]],
+  // Off the fishing trail, down to the stepping stones.
+  [[566, 2230], [470, 2200], [380, 2196], [276, 2196]],
+  // Across the stones and on into the woods to the hollow oak.
+  [[214, 2196], [172, 2210], [150, 2222]],
+];
+/** The hidden clearing at the end of the west-bank trail: ringed by trees, open sky in the middle. */
+export const CLEARING = { x: 300, y: 2890, r: 84 };
+/** The big hollow oak past the stepping stones. */
+export const HOLLOW_OAK = { x: 86, y: 2240, r: 62 };
 
 function buildings(): BuildingDef[] {
   return [
@@ -115,7 +141,8 @@ function pens(): PenDef[] {
   return [
     { id: 'corral', x: CORRAL.x, y: CORRAL.y, r: CORRAL.r, gateAngle: -Math.PI / 2 - 0.35, gateWidth: 104, role: 'target', label: 'Kitten Corral' },
     { id: 'roundPen', x: ROUND_PEN.x, y: ROUND_PEN.y, r: ROUND_PEN.r, gateAngle: -0.5, gateWidth: 88, role: 'paddock', label: 'Round Pen' },
-    { id: 'chickens', x: CHICKEN_RUN.x, y: CHICKEN_RUN.y, r: CHICKEN_RUN.r, role: 'chickens', label: 'Chicken Run' },
+    // The hens' gate on the south side: they're let out to free-range in the clearing all day.
+    { id: 'chickens', x: CHICKEN_RUN.x, y: CHICKEN_RUN.y, r: CHICKEN_RUN.r, gateAngle: Math.PI / 2, gateWidth: 64, role: 'chickens', label: 'Chicken Run' },
   ];
 }
 
@@ -262,7 +289,12 @@ function trees(): TreeDef[] {
   // Red-dirt creek woods to the south-west.
   add(120, 1920, 56);
   add(260, 1830, 48, 'pine');
-  add(80, 2200, 58);
+  add(HOLLOW_OAK.x, HOLLOW_OAK.y, HOLLOW_OAK.r);
+  // A ring of trees round the hidden clearing.
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.3;
+    add(CLEARING.x + Math.cos(a) * (CLEARING.r + 46), CLEARING.y + Math.sin(a) * (CLEARING.r + 40) * 0.85, 44 + (i % 3) * 6, i % 3 === 1 ? 'pine' : 'oak');
+  }
   add(300, 2330, 52);
   add(510, 2470, 56);
   add(200, 2580, 54, 'pine');
@@ -304,7 +336,8 @@ function trees(): TreeDef[] {
   for (let y = 60; y < WORLD_H - 40; y += 80) edge(18, y);
   for (let x = 40; x < 1980; x += 82) edge(x, WORLD_H - 16);
   for (let x = 900; x < 1980; x += 150) edge(x, 10);
-  return out;
+  // Open sky over the clearing (the ring stays).
+  return out.filter((t) => Math.hypot(t.x - CLEARING.x, (t.y - CLEARING.y) / 0.85) > CLEARING.r + 30);
 }
 
 export function createRanchMap(): RanchMap {
@@ -341,6 +374,15 @@ export function createRanchMap(): RanchMap {
       { kind: 'footpath', width: 22, points: [[578, 2168], [556, 2290], [506, 2400], [474, 2512]] },
       // Path round the corral and behind the barns.
       { kind: 'footpath', width: 28, points: [[1190, 2300], [1150, 2520], [1250, 2700], [1500, 2800], [1700, 2860]] },
+      // Kids' trails through the creek woods: round the west bank of the hole to the hidden clearing,
+      // east along the bank to the dry creek, and from the trail down to the stepping stones and on to the hollow oak.
+      { kind: 'footpath', width: 18, points: CREEK_TRAILS[0] },
+      { kind: 'footpath', width: 18, points: CREEK_TRAILS[1] },
+      { kind: 'footpath', width: 18, points: CREEK_TRAILS[2] },
+      { kind: 'footpath', width: 18, points: CREEK_TRAILS[3] },
+      // The creek itself, the red streak in the aerial: in from the north-west, through the fishing hole, out to the south.
+      { kind: 'creek', width: CREEK_W, points: CREEK[0] },
+      { kind: 'creek', width: CREEK_W, points: CREEK[1] },
     ],
     areas: [
       { kind: 'asphalt', shape: { type: 'rect', x: 2190, y: -20, w: 170, h: WORLD_H + 40 } },
@@ -356,6 +398,7 @@ export function createRanchMap(): RanchMap {
       { kind: 'clay', shape: { type: 'ellipse', x: 620, y: 1990, rx: 300, ry: 190 } },
       { kind: 'clay', shape: { type: 'ellipse', x: 330, y: 2250, rx: 170, ry: 90 } },
       { kind: 'clay', shape: { type: 'ellipse', x: 880, y: 2420, rx: 120, ry: 70 } },
+      { kind: 'meadow', shape: { type: 'ellipse', x: CLEARING.x, y: CLEARING.y, rx: CLEARING.r, ry: CLEARING.r * 0.8 } },
       { kind: 'water', shape: { type: 'ellipse', ...FISHING_HOLE } },
       { kind: 'dirt', shape: { type: 'rect', x: 1430, y: 2240, w: 520, h: 80, r: 30 } },
       { kind: 'dirt', shape: { type: 'ellipse', x: ROUND_PEN.x, y: ROUND_PEN.y, rx: ROUND_PEN.r - 4, ry: ROUND_PEN.r - 4 } },
@@ -397,6 +440,10 @@ export function createRanchMap(): RanchMap {
       { id: 'paddock', x: 160, y: 430, r: 110, title: 'North-West Paddock', text: 'Nothing out here but sky, grass, and a jackrabbit who is sure you cannot see him.' },
       { id: 'meadow', x: 1330, y: 2790, r: 110, title: 'The Meadow', text: 'Turkey tracks everywhere, and one fine turkey feather. The cats are taking credit for it.' },
       { id: 'dryCreek', x: 880, y: 2420, r: 90, title: 'Dry Creek', text: 'Red dirt and smooth rocks. After a real gully-washer it runs for about one afternoon.' },
+      { id: 'steppingStones', x: 245, y: 2196, r: 70, title: 'Stepping Stones', text: 'Four flat rocks across the creek. The third one wobbles. Everyone knows about the third one.' },
+      { id: 'clearing', x: CLEARING.x, y: CLEARING.y, r: 80, title: 'The Hidden Clearing', text: 'A ring of trees and a patch of open sky. You can only find it if somebody shows you.' },
+      { id: 'hollowOak', x: HOLLOW_OAK.x + 40, y: HOLLOW_OAK.y + 20, r: 70, title: 'The Hollow Oak', text: 'Big enough to sit inside. Something has been keeping acorns in here.' },
+      { id: 'creekRunning', x: 280, y: 2330, r: 110, wet: true, title: 'The Creek Is Running', text: 'After the rain the dry creek wakes up: water over the red rocks, all the way down to the fishing hole.' },
       { id: 'farmStand', x: 640, y: 180, r: 80, title: 'The Farm Stand', text: 'Extra eggs and garden tomatoes, free to anyone passing by. The sign says: Take what you need, share what you can. God bless.' },
     ],
     collectibles: [

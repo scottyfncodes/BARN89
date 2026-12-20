@@ -6,18 +6,14 @@
 /** A small seasonal decoration set out around the place. */
 export type SeasonTouch = 'pumpkins' | 'flag' | null;
 
-/** Morning runs to noon, afternoon to sundown, evening through the night. */
+/** Morning, afternoon, or evening (golden hour and night), for how people say hello. */
 export type DayPart = 'morning' | 'afternoon' | 'evening';
 
 export interface Season {
-  /** After sundown (and before first light): the string lights come on. */
-  dusk: boolean;
   /** December through Epiphany: lights on every roof, a little snow. */
   christmas: boolean;
   /** Christmas morning through Epiphany: the presents are out under Grandpa's porch tree. */
   presents: boolean;
-  /** Which stretch of the day it is, for how people say hello. */
-  part: DayPart;
   touch: SeasonTouch;
   /** Shown once per season, the first time the homestead is opened in it. */
   note: { key: string; title: string; text: string } | null;
@@ -25,21 +21,19 @@ export interface Season {
 
 /**
  * Rough local sunset by month for Buffalo Gap, Texas, in hours (daylight saving included),
- * January first. Close enough that the lights come on around when they would out there.
+ * January first. The game's day (see sky.ts) uses it to pick up where the real day is.
  */
 const SUNSET = [18.1, 18.5, 19.8, 20.2, 20.5, 20.85, 20.85, 20.4, 19.85, 19.25, 17.75, 17.65];
-/** The lights come on a little before the sun is all the way down. */
-const LIGHTS_EARLY = 0.4;
-const FIRST_LIGHT = 6.5;
+
+export function sunsetHour(month: number): number {
+  return SUNSET[((month % 12) + 12) % 12];
+}
 
 export function seasonAt(d: Date): Season {
   const m = d.getMonth();
   const day = d.getDate();
-  const h = d.getHours() + d.getMinutes() / 60;
-  const dusk = h >= SUNSET[m] - LIGHTS_EARLY || h < FIRST_LIGHT;
   const christmas = m === 11 || (m === 0 && day <= 6);
   const presents = (m === 11 && day >= 25) || (m === 0 && day <= 6);
-  const part: DayPart = dusk ? 'evening' : h < 12 ? 'morning' : 'afternoon';
   const touch: SeasonTouch = m === 9 ? 'pumpkins' : m === 6 ? 'flag' : null;
   let note: Season['note'] = null;
   if (christmas) {
@@ -50,7 +44,7 @@ export function seasonAt(d: Date): Season {
   } else if (touch === 'flag') {
     note = { key: `season-july-${d.getFullYear()}`, title: 'July at Barn 89', text: "Grandpa's flag is out on the porch for the Fourth." };
   }
-  return { dusk, christmas, presents, part, touch, note };
+  return { christmas, presents, touch, note };
 }
 
 /**

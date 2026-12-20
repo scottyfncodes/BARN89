@@ -185,10 +185,15 @@ export function drawGround(
     drawArea(ctx, a, x0, y0, size);
   });
 
-  // Roads and paths.
+  // The creek bed, then the pools over it (it runs into and out of the fishing hole), then roads and paths.
   map.roads.forEach((r, i) => {
-    if (!hit(roadBox[i], x0, y0, size)) return;
-    drawRoad(ctx, r);
+    if (r.kind === 'creek' && hit(roadBox[i], x0, y0, size)) drawRoad(ctx, r);
+  });
+  map.areas.forEach((a, i) => {
+    if (a.kind === 'water' && hit(areaBox[i], x0, y0, size)) drawArea(ctx, a, x0, y0, size);
+  });
+  map.roads.forEach((r, i) => {
+    if (r.kind !== 'creek' && hit(roadBox[i], x0, y0, size)) drawRoad(ctx, r);
   });
 
   // Grass tufts and wildflowers, skipping anything that lands on a path or sand.
@@ -305,6 +310,36 @@ function drawRoad(ctx: Ctx, r: RoadDef): void {
   ctx.lineJoin = 'round';
   const path = new Path2D();
   tracePath(path, r.points, r.loop);
+  if (r.kind === 'creek') {
+    // A red-dirt creek bed: dark cut banks, a pale sandy bed, smooth rocks, a trickle down the middle.
+    ctx.strokeStyle = 'rgba(96,52,30,0.55)';
+    ctx.lineWidth = r.width + 12;
+    ctx.stroke(path);
+    ctx.strokeStyle = '#b4643a';
+    ctx.lineWidth = r.width + 2;
+    ctx.stroke(path);
+    ctx.strokeStyle = '#d99a6a';
+    ctx.lineWidth = r.width * 0.7;
+    ctx.stroke(path);
+    ctx.setLineDash([3, 9, 5, 15]);
+    ctx.strokeStyle = 'rgba(236,222,200,0.9)';
+    ctx.lineWidth = 4.5;
+    ctx.stroke(path);
+    ctx.setLineDash([2, 13, 4, 21]);
+    ctx.lineDashOffset = 7;
+    ctx.strokeStyle = 'rgba(120,108,98,0.75)';
+    ctx.lineWidth = 6;
+    ctx.stroke(path);
+    ctx.lineDashOffset = 0;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = C.waterDeep;
+    ctx.lineWidth = 5;
+    ctx.stroke(path);
+    ctx.strokeStyle = C.water;
+    ctx.lineWidth = 3;
+    ctx.stroke(path);
+    return;
+  }
   if (r.kind === 'footpath') {
     ctx.strokeStyle = 'rgba(150,110,60,0.35)';
     ctx.lineWidth = r.width + 4;

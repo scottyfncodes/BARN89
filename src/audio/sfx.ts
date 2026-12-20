@@ -259,6 +259,105 @@ export class Sfx {
     this.noise(0.1, 0.05, 900 + Math.random() * 200);
   }
 
+  /* --- Weather and the creek ------------------------------------------------------------ */
+
+  private rain: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+
+  /** A soft bed of rain, 0 (none) to 1 (a downpour). */
+  setRain(level: number): void {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    if (level <= 0.01) {
+      if (this.rain) {
+        const r = this.rain;
+        r.g.gain.setTargetAtTime(0.0001, t, 0.6);
+        r.src.stop(t + 3);
+        this.rain = null;
+      }
+      return;
+    }
+    if (!this.rain) {
+      const len = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.002 ? 3 : 1);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 2200;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 300;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.0001;
+      src.connect(f);
+      f.connect(hp);
+      hp.connect(g);
+      g.connect(this.master);
+      src.start();
+      this.rain = { src, g };
+    }
+    this.rain.g.gain.setTargetAtTime(0.012 + level * 0.035, t, 0.8);
+  }
+
+  /** A long low roll of thunder, some way off. */
+  thunder(loud = 1): void {
+    if (!this.ctx || !this.master) return;
+    const delay = 0.6 + Math.random() * 1.2;
+    for (let i = 0; i < 5; i++) this.noise(1.4 + i * 0.3, 0.09 * loud * (1 - i * 0.15), 70 + i * 18, delay + i * 0.22);
+  }
+
+  /** A frog: two quick throaty croaks. */
+  croak(): void {
+    const p = 0.9 + Math.random() * 0.3;
+    this.tone(150 * p, 0.09, 'square', 0.05, 0, 110 * p);
+    this.tone(160 * p, 0.11, 'square', 0.05, 0.14, 105 * p);
+  }
+
+  /** Something small going into the water. */
+  plop(): void {
+    this.tone(900, 0.12, 'sine', 0.12, 0, 260);
+    this.noise(0.12, 0.05, 1600, 0.02);
+  }
+
+  /** A hen, conversational (or, `fuss`, a whole flurry of them). */
+  cluck(fuss = false): void {
+    const n = fuss ? 4 : 2;
+    for (let i = 0; i < n; i++) {
+      const p = 0.9 + Math.random() * 0.25 + (fuss ? i * 0.04 : 0);
+      this.tone((i % 2 ? 620 : 560) * p, 0.06, 'square', 0.03, i * (fuss ? 0.08 : 0.1), (i % 2 ? 460 : 420) * p);
+    }
+  }
+
+  /** The rooster at sunup. */
+  crow(): void {
+    const n: [number, number, number][] = [[520, 0.16, 0], [700, 0.18, 0.18], [760, 0.5, 0.38], [560, 0.35, 0.9]];
+    for (const [f, d, w] of n) this.tone(f, d, 'sawtooth', 0.05, w, f * 0.92);
+  }
+
+  /** Crickets in the grass after dark. */
+  crickets(): void {
+    for (let i = 0; i < 3; i++) this.tone(4200 + Math.random() * 300, 0.04, 'sine', 0.025, i * 0.07);
+  }
+
+  /** A cat purring under your hand. */
+  purr(): void {
+    for (let i = 0; i < 6; i++) this.noise(0.11, 0.07, 120, i * 0.16);
+  }
+
+  /** A rock turned over. */
+  scrape(): void {
+    this.noise(0.18, 0.12, 500);
+    this.tone(140, 0.08, 'triangle', 0.08, 0.12);
+  }
+
+  /** A stone under your foot (stepping stones rise a note each). */
+  tock(n = -1): void {
+    this.tone(n >= 0 ? 300 + n * 40 : 320 + Math.random() * 60, 0.05, 'triangle', 0.07);
+  }
+
   tick(): void {
     this.tone(1200, 0.03, 'square', 0.03);
   }

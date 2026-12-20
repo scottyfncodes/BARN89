@@ -1,5 +1,6 @@
 import { pieceDef, type Restored } from '../content/blueStar';
 import type { SeasonTouch } from '../content/seasons';
+import { mixHex, type Light, type Weather } from '../content/sky';
 import { DONKEYS } from '../content/cast';
 import { clamp, damp, hash2 } from '../core/math';
 import type { BuildingDef, PropDef, RanchMap, TreeDef } from '../world/mapTypes';
@@ -75,8 +76,12 @@ export interface FrameSpec {
 
 /** Light-up decorations unlocked as rewards. */
 export interface Decor {
-  /** Evening sky: string lights glow. */
+  /** Evening at Barn 89 (a reward): the string lights glow and the light stays golden all day. */
   evening: boolean;
+  /** How the light falls right now (the day going round); daylight if left out. */
+  light?: Light;
+  /** The weather (the homestead only; games are played in fine weather). */
+  weather?: Weather;
   /** Every old bulb on the Barn 89 string lights works again. */
   fixedBulbs: boolean;
   /** Christmas lights on the houses and barn, and a little snow. */
@@ -132,6 +137,9 @@ export class WorldView {
   /** Flat props to hide (Yard Boss draws its own flower beds). */
   hideFlat = false;
   private flakes: { x: number; y: number; s: number; v: number }[] = [];
+  private drops: { x: number; y: number; l: number; v: number }[] = [];
+  /** Reduced motion: no lightning flashes, gentler rain. */
+  calm = false;
 
   constructor(
     protected readonly canvas: HTMLCanvasElement,
@@ -144,6 +152,7 @@ export class WorldView {
     this.buildings = shared?.buildings ?? new BuildingSprites(1);
     this.buildStatics();
     for (let i = 0; i < 70; i++) this.flakes.push({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2.2, v: 14 + Math.random() * 22 });
+    for (let i = 0; i < 140; i++) this.drops.push({ x: Math.random(), y: Math.random(), l: 9 + Math.random() * 9, v: 0.9 + Math.random() * 0.5 });
   }
 
   /** Caches shared between views of the same map, so switching scenes doesn't re-bake terrain. */
@@ -510,10 +519,11 @@ export class WorldView {
     spec.overlay?.(ctx, v);
     this.drawParticles(ctx, false);
     this.drawClouds(ctx, v, clock);
-    if (this.decor.evening) this.drawEvening(ctx, v, clock, left, top, vw, vh);
+    this.drawSky(ctx, v, clock, left, top, vw, vh);
 
     // 5. Screen space.
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.drawWeather(ctx, clock);
     if (this.decor.holiday) this.drawSnow(ctx, clock);
     spec.screen?.(ctx, left, top, z);
     this.drawParticles(ctx, true);
@@ -642,17 +652,53 @@ export class WorldView {
     ctx.restore();
   }
 
-  /** Evening: a dusky wash, then warm glows for lit windows and lights. */
-  private drawEvening(ctx: Ctx, v: Box, clock: number, left: number, top: number, vw: number, vh: number): void {
+  /** The light right now: the day's tint, cloud and storm, the reward's evening glow. */
+  skyLook(): { tint: string; warm: number; lamps: number; dark: number } {
+    const L = this.decor.light ?? { tint: '#ffffff', warm: 0, lamps: 0, dark: 0 };
+    const W = this.decor.weather;
+    let { tint, warm, lamps } = L;
+    // Evening at Barn 89: golden all day, string lights on.
+    if (this.decor.evening) {
+      const day = 1 - L.dark;
+      tint = mixHex(tint, '#ffd7a4', 0.85 * day);
+      warm = Math.max(warm, 0.14 * day);
+      lamps = Math.max(lamps, 0.85);
+    }
+    if (W) {
+      // Cloud cools and softens the light a little; a storm darkens it more, never to night.
+      tint = mixHex(tint, '#c9cfdb', W.cloud * 0.3 + W.storm * 0.25);
+      warm *= 1 - W.cloud * 0.8;
+      lamps = Math.max(lamps, W.storm * 0.6);
+    }
+    return { tint, warm, lamps, dark: L.dark };
+  }
+
+  /** The whole scene in the light of the moment, then warm glows where lamps are lit. */
+  private drawSky(ctx: Ctx, v: Box, clock: number, left: number, top: number, vw: number, vh: number): void {
+    const look = this.skyLook();
     ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = '#8f8fc4';
-    ctx.fillRect(left - 20, top - 20, vw + 40, vh + 40);
+    if (look.tint !== '#ffffff') {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = look.tint;
+      ctx.fillRect(left - 20, top - 20, vw + 40, vh + 40);
+    }
+    if (look.warm > 0.005) {
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle = `rgba(255,150,60,${look.warm * 2.2})`;
+      ctx.fillRect(left - 20, top - 20, vw + 40, vh + 40);
+    }
+    if (look.lamps > 0.02) this.drawLamps(ctx, v, clock, look.lamps);
+    if (look.dark > 0.3) this.drawFireflies(ctx, v, clock, (look.dark - 0.3) / 0.7);
+    ctx.restore();
+  }
+
+  /** Lit windows, the string lights and the venue sign. */
+  private drawLamps(ctx: Ctx, v: Box, clock: number, k: number): void {
     ctx.globalCompositeOperation = 'lighter';
     const glow = (x: number, y: number, r: number, col: string, a: number) => {
       if (x < v.x0 - r || x > v.x1 + r || y < v.y0 - r || y > v.y1 + r) return;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, col.replace('A', String(a)));
+      g.addColorStop(0, col.replace('A', String(a * k)));
       g.addColorStop(1, col.replace('A', '0'));
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -677,7 +723,77 @@ export class WorldView {
         for (let x = b.x; x < b.x + b.w; x += 26) glow(x, y, 18, 'rgba(255,170,120,A)', 0.25);
       }
     }
-    ctx.restore();
+    // The lantern in the treehouse window.
+    glow(1132, 860, 30, 'rgba(255,205,120,A)', 0.55);
+  }
+
+  /** Fireflies over the grass after dark, blinking on and off. */
+  private drawFireflies(ctx: Ctx, v: Box, clock: number, k: number): void {
+    if (this.decor.weather && this.decor.weather.rain > 0.2) return;
+    ctx.globalCompositeOperation = 'lighter';
+    const cell = 140;
+    for (let gy = Math.floor(v.y0 / cell); gy <= Math.floor(v.y1 / cell); gy++) {
+      for (let gx = Math.floor(v.x0 / cell); gx <= Math.floor(v.x1 / cell); gx++) {
+        if (hash2(gx, gy, 901) > 0.55) continue;
+        const ph = hash2(gx, gy, 902) * 20;
+        const blink = Math.max(0, Math.sin(clock * 1.7 + ph)) ** 6;
+        if (blink < 0.05) continue;
+        const x = gx * cell + hash2(gx, gy, 903) * cell + Math.sin(clock * 0.6 + ph) * 18;
+        const y = gy * cell + hash2(gx, gy, 904) * cell + Math.cos(clock * 0.5 + ph) * 12 - 14;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
+        g.addColorStop(0, `rgba(230,255,140,${0.9 * blink * k})`);
+        g.addColorStop(1, 'rgba(230,255,140,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 9, y - 9, 18, 18);
+      }
+    }
+  }
+
+  /** Rain falling past the camera, lightning, and a rainbow once it clears (screen space). */
+  private drawWeather(ctx: Ctx, clock: number): void {
+    const W = this.decor.weather;
+    if (!W) return;
+    if (W.rain > 0.02) {
+      ctx.save();
+      const n = Math.floor(this.drops.length * Math.min(1, W.rain));
+      ctx.strokeStyle = `rgba(215,230,245,${0.35 + W.rain * 0.25})`;
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const slant = 0.22;
+      const speed = this.calm ? 380 : 620;
+      for (let i = 0; i < n; i++) {
+        const d = this.drops[i];
+        const y = (d.y * (this.vh + 40) + clock * speed * d.v) % (this.vh + 40) - 20;
+        const x = (d.x * (this.vw + 60) - y * slant + this.vw * 4) % (this.vw + 60) - 30;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - d.l * slant, y + d.l);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (W.rainbow > 0.01 && (this.decor.light?.dark ?? 0) < 0.3) {
+      ctx.save();
+      const cx = this.vw * 0.72;
+      const cy = this.vh * 0.62;
+      const r = Math.max(this.vw, this.vh) * 0.62;
+      const bands = ['#e2483c', '#f08a24', '#f2c53d', '#6fbf4a', '#3d7fd6', '#7a5bc7'];
+      ctx.globalAlpha = W.rainbow * 0.22;
+      ctx.lineWidth = r * 0.028;
+      bands.forEach((col, i) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - i * ctx.lineWidth, Math.PI * 1.08, Math.PI * 1.62);
+        ctx.strokeStyle = col;
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+    if (W.flash > 0 && !this.calm) {
+      ctx.save();
+      ctx.fillStyle = `rgba(235,240,255,${W.flash * 0.32})`;
+      ctx.fillRect(0, 0, this.vw, this.vh);
+      ctx.restore();
+    }
   }
 
   private drawSnow(ctx: Ctx, clock: number): void {
@@ -776,14 +892,17 @@ export class WorldView {
   }
 
   private drawClouds(ctx: Ctx, v: Box, t: number): void {
-    // Big soft cloud shadows drifting over the homestead.
-    for (let i = 0; i < 4; i++) {
-      const x = ((i * 900 + t * 14) % 3400) - 500;
-      const y = 300 + i * 720 + Math.sin(t * 0.05 + i) * 80;
+    // Big soft cloud shadows drifting over the homestead: a few on a sunny day, more as it clouds over.
+    const cover = this.decor.weather?.cloud ?? 0;
+    const n = 4 + Math.round(cover * 4);
+    const a = 0.1 + cover * 0.06;
+    for (let i = 0; i < n; i++) {
+      const x = ((i * 900 + (i > 3 ? 450 : 0) + t * (14 + cover * 10)) % 3400) - 500;
+      const y = 300 + (i % 4) * 720 + (i > 3 ? 360 : 0) + Math.sin(t * 0.05 + i) * 80;
       const r = 260 + i * 30;
       if (x + r < v.x0 || x - r > v.x1 || y + r < v.y0 || y - r > v.y1) continue;
       const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(30,40,60,0.10)');
+      gr.addColorStop(0, `rgba(30,40,60,${a})`);
       gr.addColorStop(1, 'rgba(30,40,60,0)');
       ctx.fillStyle = gr;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);

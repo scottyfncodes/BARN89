@@ -266,3 +266,30 @@ describe('rides and races', () => {
     expect(s.cosmetics.golfcart).toBe(false);
   });
 });
+
+describe('treehouse and creek treasures in the save', () => {
+  it('old saves get an empty shelf and the treehouse as the kids first left it', () => {
+    const s = normalize({ explorer: 'jay', stars: { 'mower-1': 2 } });
+    expect(s.treasures).toEqual([]);
+    expect(s.treehouse).toEqual({ pennant: 0, rug: 0, sign: 0, lantern: true, secrets: [] });
+    expect(s.stars['mower-1']).toBe(2);
+  });
+
+  it('keeps a picked look, and cleans up anything odd', () => {
+    const s = normalize({ treasures: ['marble', 'marble', 4, 'geode'], treehouse: { pennant: 2, rug: -1, sign: 1.5, lantern: false, secrets: ['tin', 'tin', 7] } });
+    expect(s.treasures).toEqual(['marble', 'geode']);
+    expect(s.treehouse).toEqual({ pennant: 2, rug: 0, sign: 0, lantern: false, secrets: ['tin'] });
+  });
+
+  it('round-trips the shelf and the look', () => {
+    const mem = new MemStorage();
+    const a = new SaveStore(mem);
+    expect(a.addTo('treasures', 'arrowhead')).toBe(true);
+    expect(a.addTo('treasures', 'arrowhead')).toBe(false);
+    a.data.treehouse.sign = 3;
+    a.save();
+    const b = new SaveStore(mem);
+    expect(b.data.treasures).toEqual(['arrowhead']);
+    expect(b.data.treehouse.sign).toBe(3);
+  });
+});

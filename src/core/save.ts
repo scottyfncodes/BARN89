@@ -70,6 +70,18 @@ export interface SaveData {
   familyWins: Record<string, number>;
   /** Who has opened their Christmas present from under Grandpa's porch tree. */
   presents: string[];
+  /** Creek treasures found (see content/treasures.ts): they sit on the treehouse shelf. */
+  treasures: string[];
+  /** How the kids have done up the treehouse (indexes into content/treehouse.ts), and its secrets found. */
+  treehouse: TreehouseLook;
+}
+
+export interface TreehouseLook {
+  pennant: number;
+  rug: number;
+  sign: number;
+  lantern: boolean;
+  secrets: string[];
 }
 
 const KEY = 'barn89.save.v1';
@@ -101,6 +113,8 @@ export function freshSave(): SaveData {
     scrapbook: {},
     familyWins: {},
     presents: [],
+    treasures: [],
+    treehouse: { pennant: 0, rug: 0, sign: 0, lantern: true, secrets: [] },
   };
 }
 
@@ -158,6 +172,21 @@ export function normalize(raw: unknown): SaveData {
     scrapbook: cleanDays(r.scrapbook),
     familyWins: Object.fromEntries(Object.entries(rec(r.familyWins)).filter(([id, n]) => FAMILY_IDS.includes(id) && n > 0)),
     presents: [...new Set(arr(r.presents))].filter((id) => FAMILY_IDS.includes(id)),
+    treasures: [...new Set(arr(r.treasures))],
+    treehouse: cleanTreehouse(r.treehouse),
+  };
+}
+
+/** Indexes are kept small and whole (the lists in content/treehouse.ts wrap them). */
+function cleanTreehouse(o: unknown): TreehouseLook {
+  const t = (o && typeof o === 'object' ? o : {}) as Partial<TreehouseLook>;
+  const idx = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 64 ? n : 0);
+  return {
+    pennant: idx(t.pennant),
+    rug: idx(t.rug),
+    sign: idx(t.sign),
+    lantern: t.lantern !== false,
+    secrets: [...new Set(Array.isArray(t.secrets) ? t.secrets.filter((x) => typeof x === 'string') : [])],
   };
 }
 
@@ -230,7 +259,7 @@ export class SaveStore {
     return { newStars, newBest };
   }
 
-  addTo(list: 'ornaments' | 'discoveries' | 'pets' | 'seen' | 'wildlife' | 'presents', id: string): boolean {
+  addTo(list: 'ornaments' | 'discoveries' | 'pets' | 'seen' | 'wildlife' | 'presents' | 'treasures', id: string): boolean {
     const l = this.data[list];
     if (l.includes(id)) return false;
     l.push(id);
