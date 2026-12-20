@@ -27,6 +27,11 @@ export interface PersonPose {
   tool?: number;
   /** See-through pass behind trees and roofs: no shadow. */
   ghost?: boolean;
+  /**
+   * Put the hands exactly here (the sports games: a shot, a bump, a bat). In the person's own
+   * space: facing right, origin at the feet, y down, before their scale.
+   */
+  hands?: { front: { x: number; y: number }; back: { x: number; y: number } };
 }
 
 function ellipse(ctx: Ctx, x: number, y: number, rx: number, ry: number, rot = 0): void {
@@ -573,6 +578,10 @@ function drawPersonRight(ctx: Ctx, L: PersonLook, p: PersonPose): void {
     front = { x: sh.x + 5 + s * 0.5, y: sh.y + 18 };
     back = { x: sh.x + 3 + s * 0.5, y: sh.y + 16 };
     toolHead = { x: front.x + 5 + s * 1.4, y: -1 };
+  }
+  if (p.hands) {
+    front = p.hands.front;
+    back = p.hands.back;
   }
 
   // Back hair, back arm, legs.

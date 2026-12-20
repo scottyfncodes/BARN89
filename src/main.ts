@@ -8,13 +8,21 @@ import { paintMap, type MapHit } from './app/mapScreen';
 import { MowerScene } from './app/mowerScene';
 import type { GameScene, SceneContext, SceneResult } from './app/scene';
 import { PuttPartyScene } from './app/puttPartyScene';
+import { BattingScene } from './app/battingScene';
+import { HoopsScene } from './app/hoopsScene';
+import { PassingScene } from './app/passingScene';
 import { PuttScene } from './app/puttScene';
+import { VolleyScene } from './app/volleyScene';
 import { PuzzleScene } from './app/puzzleScene';
 import { PUZZLE_ROUNDS } from './games/puzzle/puzzle';
 import { WoodScene } from './app/woodScene';
 import { WorkshopScene } from './app/workshopScene';
 import { joinRounds } from './games/putt/party';
 import { PUTT_ROUNDS } from './games/putt/putt';
+import { BATTING_ROUNDS } from './games/sports/batting';
+import { HOOPS_ROUNDS } from './games/sports/hoops';
+import { PASSING_ROUNDS } from './games/sports/passing';
+import { VOLLEY_ROUNDS } from './games/sports/volley';
 import { Sfx } from './audio/sfx';
 import {
   ACTIVITIES,
@@ -1872,6 +1880,12 @@ function makeScene(id: string): GameScene | null {
   if (c.game === 'woodpile') return new WoodScene(ctx, WOOD_ROUNDS.find((r) => r.id === id)!);
   if (c.game === 'putt') return new PuttScene(ctx, PUTT_ROUNDS.find((r) => r.id === id)!);
   if (c.game === 'puzzle') return new PuzzleScene(ctx, PUZZLE_ROUNDS.find((r) => r.id === id)!);
+  // The ball games are played by whoever is exploring.
+  const who = store.data.explorer;
+  if (c.game === 'hoops') return new HoopsScene(ctx, HOOPS_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
+  if (c.game === 'volley') return new VolleyScene(ctx, VOLLEY_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
+  if (c.game === 'batting') return new BattingScene(ctx, BATTING_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
+  if (c.game === 'passing') return new PassingScene(ctx, PASSING_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
   return null;
 }
 

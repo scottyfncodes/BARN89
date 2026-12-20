@@ -66,13 +66,23 @@ export function propSolid(p: PropDef): Shape | null {
     }
     case 'venueSign':
       return { kind: 'segment', ax: p.x - 44, ay: p.y, bx: p.x + 44, by: p.y, r: 6 };
+    case 'ballBucket':
+      return { kind: 'circle', x: p.x, y: p.y, r: 8 };
     default:
       return null;
   }
 }
 
-/** Extra solids for props with more than one footprint (the festoon light poles). */
+/** Extra solids for props with more than one footprint (the festoon light poles, the volleyball net's posts). */
 function propExtraSolids(p: PropDef): Shape[] {
+  // Only the posts are solid: people and cats duck under the net.
+  if (p.kind === 'volleyNet' && p.solid) {
+    const half = (p.w ?? 90) / 2;
+    return [
+      { kind: 'circle', x: p.x - half, y: p.y, r: 4 },
+      { kind: 'circle', x: p.x + half, y: p.y, r: 4 },
+    ];
+  }
   if (p.kind === 'festoon' && p.solid) {
     const w = p.w ?? 200;
     return [

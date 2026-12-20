@@ -2149,6 +2149,193 @@ export function drawProp(ctx: Ctx, p: PropDef, clock: number): void {
       }
       break;
     }
+    case 'basketball': {
+      ctx.beginPath();
+      ctx.ellipse(x + 1.5, y + 1, 8, 2.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = C.shadow;
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(x, y - 7, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ee8130';
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x - 7.5, y - 7);
+      ctx.lineTo(x + 7.5, y - 7);
+      ctx.moveTo(x, y - 14.5);
+      ctx.lineTo(x, y + 0.5);
+      ctx.moveTo(x - 5.4, y - 12.2);
+      ctx.quadraticCurveTo(x - 1.2, y - 7, x - 5.4, y - 1.8);
+      ctx.moveTo(x + 5.4, y - 12.2);
+      ctx.quadraticCurveTo(x + 1.2, y - 7, x + 5.4, y - 1.8);
+      ctx.stroke();
+      break;
+    }
+    case 'volleyNet': {
+      const half = (p.w ?? 90) / 2;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, half + 6, 4, 0, 0, Math.PI * 2);
+      ctx.fillStyle = C.shadow;
+      ctx.fill();
+      // The net between the posts, with a taped top edge.
+      ctx.fillStyle = 'rgba(255,250,240,0.35)';
+      ctx.fillRect(x - half, y - 50, half * 2, 24);
+      ctx.strokeStyle = 'rgba(59,42,32,0.4)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (let nx = x - half + 6; nx < x + half; nx += 6) {
+        ctx.moveTo(nx, y - 50);
+        ctx.lineTo(nx, y - 26);
+      }
+      for (let ny = y - 44; ny < y - 26; ny += 6) {
+        ctx.moveTo(x - half, ny);
+        ctx.lineTo(x + half, ny);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(x - half, y - 50);
+      ctx.lineTo(x + half, y - 50);
+      ctx.stroke();
+      ctx.strokeStyle = C.white;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.5;
+      for (const px of [x - half, x + half]) {
+        ctx.beginPath();
+        ctx.roundRect(px - 2.5, y - 55, 5, 55, 1.5);
+        ctx.fillStyle = C.woodLight;
+        ctx.fill();
+        ctx.stroke();
+      }
+      // The ball, waiting in the sand.
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(x + half * 0.45, y + 9, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = C.white;
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#f2c53d';
+      ctx.fillRect(x + half * 0.45 - 6, y + 3, 12, 3.6);
+      ctx.fillStyle = '#4c6fa8';
+      ctx.fillRect(x + half * 0.45 - 6, y + 11.2, 12, 4);
+      ctx.restore();
+      ctx.stroke();
+      break;
+    }
+    case 'homePlate': {
+      // Chalk batter's boxes either side of the plate, and the plate itself.
+      ctx.strokeStyle = 'rgba(255,250,240,0.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 30, y - 13, 18, 26);
+      ctx.strokeRect(x + 12, y - 13, 18, 26);
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y - 7);
+      ctx.lineTo(x + 8, y - 7);
+      ctx.lineTo(x + 8, y + 1);
+      ctx.lineTo(x, y + 8);
+      ctx.lineTo(x - 8, y + 1);
+      ctx.closePath();
+      ctx.fillStyle = C.white;
+      ctx.fill();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      break;
+    }
+    case 'ballBucket': {
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + 2, 13, 4, 0, 0, Math.PI * 2);
+      ctx.fillStyle = C.shadow;
+      ctx.fill();
+      // A bat leaning on the bucket.
+      ctx.save();
+      ctx.translate(x + 9, y);
+      ctx.rotate(-1.25);
+      ctx.beginPath();
+      ctx.moveTo(-2, -1.2);
+      ctx.lineTo(14, -1.6);
+      ctx.quadraticCurveTo(26, -3.4, 31, -2.8);
+      ctx.quadraticCurveTo(33.4, 0, 31, 2.8);
+      ctx.quadraticCurveTo(26, 3.4, 14, 1.6);
+      ctx.lineTo(-2, 1.2);
+      ctx.closePath();
+      ctx.fillStyle = '#d9a866';
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y - 16);
+      ctx.lineTo(x + 9, y - 16);
+      ctx.lineTo(x + 7, y);
+      ctx.lineTo(x - 7, y);
+      ctx.closePath();
+      ctx.fillStyle = '#aeb7bf';
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = 1.1;
+      for (const [bx, by] of [[-4.5, -17], [0.5, -19.5], [5, -17]] as const) {
+        ctx.beginPath();
+        ctx.arc(x + bx, y + by, 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = C.white;
+        ctx.fill();
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'cones': {
+      // Two cones for a goal line, and the football between them.
+      const gap = p.w ?? 60;
+      for (const cx of [x - gap / 2, x + gap / 2]) {
+        ctx.beginPath();
+        ctx.ellipse(cx + 1, y + 1, 8, 2.6, 0, 0, Math.PI * 2);
+        ctx.fillStyle = C.shadow;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx - 6.5, y);
+        ctx.lineTo(cx - 2, y - 15);
+        ctx.lineTo(cx + 2, y - 15);
+        ctx.lineTo(cx + 6.5, y);
+        ctx.closePath();
+        ctx.fillStyle = '#f08a24';
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = C.white;
+        ctx.fillRect(cx - 3.6, y - 9.4, 7.2, 2.8);
+      }
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + 5, 9, 2.6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = C.shadow;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y);
+      ctx.quadraticCurveTo(x, y - 9.5, x + 9, y);
+      ctx.quadraticCurveTo(x, y + 9.5, x - 9, y);
+      ctx.closePath();
+      ctx.fillStyle = '#8a4f2b';
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.strokeStyle = C.white;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x - 3, y - 1.2);
+      ctx.lineTo(x + 3, y - 1.2);
+      for (const lx of [-2, 0, 2]) {
+        ctx.moveTo(x + lx, y - 2.8);
+        ctx.lineTo(x + lx, y + 0.4);
+      }
+      ctx.stroke();
+      break;
+    }
     case 'bench': {
       const w = p.w ?? 40;
       ctx.fillStyle = C.woodDark;
@@ -2182,7 +2369,7 @@ export function festoonBulbs(p: PropDef): { x: number; y: number; out: boolean }
 
 /** Things drawn flat on the ground in the dynamic layer (no height). */
 export function propIsFlat(p: PropDef): boolean {
-  return p.kind === 'flowers' || p.kind === 'napHay' || p.kind === 'puttingGreen' || p.kind === 'antMound';
+  return p.kind === 'flowers' || p.kind === 'napHay' || p.kind === 'puttingGreen' || p.kind === 'antMound' || p.kind === 'homePlate';
 }
 
 /* ------------------------------------------------------------------------------------------ */
