@@ -409,7 +409,8 @@ export class PuttGame {
     const strokes = this.card.reduce((n, s) => n + s, 0);
     const par = this.par;
     const aces = this.card.filter((s) => s === 1).length;
-    const stars = strokes <= par ? 3 : strokes <= par + 3 ? 2 : 1;
+    // Under par for three: it takes a birdie somewhere.
+    const stars = strokes < par ? 3 : strokes <= par + 1 ? 2 : 1;
     this.result = {
       stars,
       score: Math.max(0, 1000 + (par - strokes) * 120 + aces * 250),

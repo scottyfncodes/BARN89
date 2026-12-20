@@ -10,6 +10,8 @@ const ANNIE = DOGS.find((d) => d.id === 'annie')!;
 const PAD = 12;
 /** People are drawn large enough that the net tops out about head high. */
 const FIGURE = 1.2;
+/** How long their jump lasts when they hit one hard. */
+const SPIKE_T = 0.42;
 
 /** Draws Arena Volleyball: the sand from the side, a net across the middle, one player each side. */
 export class VolleyView {
@@ -24,6 +26,8 @@ export class VolleyView {
   private spin = 0;
   private walk = { you: 0, them: 0 };
   private hitT = { you: 0, them: 0 };
+  /** Seconds left of their jump for a ball hit hard. */
+  private spikeT = 0;
   private cheer: Side | null = null;
   private cheerT = 0;
   private wag = 0.3;
@@ -50,6 +54,7 @@ export class VolleyView {
   handleEvent(e: VolleyEvent): void {
     const g = this.game;
     if (e.type === 'serve' || e.type === 'hit') this.hitT[e.by] = 0.22;
+    if (e.type === 'hit' && e.hard) this.spikeT = SPIKE_T;
     else if (e.type === 'point') {
       const mine = e.to === 'you';
       this.cheer = e.to;
@@ -71,6 +76,7 @@ export class VolleyView {
     this.wag = Math.max(0.3, this.wag - dt * 0.5);
     for (const side of ['you', 'them'] as const) {
       this.hitT[side] = Math.max(0, this.hitT[side] - dt);
+      if (side === 'them') this.spikeT = Math.max(0, this.spikeT - dt);
       this.walk[side] += Math.abs(g[side].vx) * dt * 0.2;
     }
     if (g.phase !== 'serve') this.spin += (g.ball.vx / BALL_R) * dt * 0.35;
@@ -183,11 +189,15 @@ export class VolleyView {
     const serving = g.phase === 'serve' && g.server === side;
     const hit = this.hitT[side] / 0.22;
     // Arms together out in front, popping up through the ball on a bump.
+    // Off the sand and one arm over the top for a ball hit hard.
+    const jump = side === 'them' && this.spikeT > 0 ? Math.sin(Math.PI * (1 - this.spikeT / SPIKE_T)) : 0;
     const hands = serving
       ? { front: { x: 11, y: -51 }, back: { x: 4, y: -30 } }
-      : { front: { x: 13 + hit * 2, y: -27 - hit * 14 }, back: { x: 10.5 + hit * 2, y: -25.5 - hit * 14 } };
+      : jump > 0
+        ? { front: { x: 12, y: -58 }, back: { x: 6, y: -30 } }
+        : { front: { x: 13 + hit * 2, y: -27 - hit * 14 }, back: { x: 10.5 + hit * 2, y: -25.5 - hit * 14 } };
     ctx.save();
-    ctx.translate(p.x, 0);
+    ctx.translate(p.x, -jump * 16);
     ctx.scale(FIGURE, FIGURE);
     drawPerson(ctx, L, {
       x: 0,

@@ -64,7 +64,7 @@ describe('Putt-Putt', () => {
       const g = play(round);
       expect(g.result, round.id).not.toBeNull();
       expect(g.result!.strokes, round.id).toBeLessThanOrEqual(g.result!.par + 3);
-      expect(g.result!.stars, round.id).toBeGreaterThanOrEqual(2);
+      expect(g.result!.stars, round.id).toBeGreaterThanOrEqual(1);
     }
   });
 

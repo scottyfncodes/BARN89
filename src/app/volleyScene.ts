@@ -65,7 +65,8 @@ export class VolleyScene implements GameScene {
     this.view.handleEvent(e);
     switch (e.type) {
       case 'hit':
-        sfx.thud();
+        if (e.hard) sfx.clunk();
+        else sfx.thud();
         if (e.by === 'you') this.yourHits++;
         break;
       case 'serve':
@@ -95,7 +96,7 @@ export class VolleyScene implements GameScene {
       hud.setScore('');
       let h: string | null = null;
       if (this.yourHits === 0) h = '<em>Drag left and right</em> to stand on the gold mark. The bump happens by itself.';
-      else if (this.yourHits < 5 && g.score.you === 0) h = 'Let it drop <em>in front of you</em> to send it long, <em>behind you</em> to drop it short.';
+      else if (this.yourHits < 6 && g.score.you === 0) h = 'Send it straight to them and it comes back hard. Let it drop <em>in front of you</em> to go long, <em>behind you</em> to go short.';
       hint.set(g.phase === 'complete' ? null : h);
     }
     this.view.update(paused ? 0 : dt);

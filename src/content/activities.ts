@@ -226,7 +226,7 @@ export const HOWTO: Record<GameId, string[]> = {
     '<b>Pull back</b> anywhere on the screen, then <b>let go</b> to putt the other way. Pull further for more power.',
     'Walls bounce, hay bales soak up speed, and sand and mud slow the ball right down.',
     'Animals wander across some holes. Wait for them, or use them.',
-    'Too fast over the cup and it rolls right past. Finish at or under par for three stars.',
+    'Too fast over the cup and it rolls right past. Finish under par for three stars.',
   ],
   race: [
     'The Loop runs down the footpath, along the arena to the barns, and back up the access road. <b>Drag</b> to steer.',
@@ -249,7 +249,7 @@ export const HOWTO: Record<GameId, string[]> = {
   seek: [
     'Someone is hiding <b>somewhere on the homestead</b>. Walk around and find them.',
     'The card at the top says if you are getting <b>warmer</b> or <b>colder</b>.',
-    'Stuck? <b>Ask Axle</b> to sniff them out. It adds fifteen seconds.',
+    'Stuck? <b>Ask Axle</b> to sniff them out. It adds twenty seconds.',
     'Three rounds. They only show up once you are close, so check behind things.',
   ],
   hoops: [
@@ -261,7 +261,7 @@ export const HOWTO: Record<GameId, string[]> = {
   volley: [
     '<b>Drag left and right</b> to move. Stand on the gold mark and the bump happens by itself.',
     'Where the ball meets you aims it: <b>in front of you</b> it goes long and flat, <b>behind you</b> it drops just over the net.',
-    'Right overhead is a high, safe return to the middle.',
+    'Right overhead is a high return to the middle. It goes straight to them, and they will jump and hit it back hard.',
     'A ball on your sand, or one you send past the rope, is their point. Win for a star, win by plenty for three.',
   ],
   batting: [

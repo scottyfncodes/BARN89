@@ -26,7 +26,7 @@ export const PASSING_ROUNDS: PassingRound[] = [
     plays: [['go', 'curl'], ['out', 'go'], ['slant', 'out'], ['curl', 'post'], ['go', 'slant'], ['post', 'curl'], ['corner', 'go'], ['out', 'post']],
     speed: 96,
     dogs: [{ y: 205, reach: 112, period: 5.2, phase: 0 }],
-    stars: [3, 5, 7],
+    stars: [5, 6, 7],
   },
   {
     id: 'passing-2',
@@ -37,13 +37,13 @@ export const PASSING_ROUNDS: PassingRound[] = [
       { y: 180, reach: 112, period: 4.4, phase: 0 },
       { y: 300, reach: 96, period: 3.3, phase: 1.7 },
     ],
-    stars: [4, 6, 8],
+    stars: [6, 8, 9],
   },
 ];
 
 export const FIELD = { halfW: 150, length: 420, line: 70, endZone: 372 };
 export const QB = { x: 0, y: 22 };
-export const CATCH_R = 24;
+export const CATCH_R = 20;
 export const DOG_R = 22;
 const START_X = 82;
 const HUDDLE = 1.3;

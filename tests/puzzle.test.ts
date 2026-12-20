@@ -157,10 +157,10 @@ describe('a round of Barn Puzzles', () => {
     });
   }
 
-  it('stars: par for three, half again for two', () => {
+  it('stars: par for three, a quarter again for two', () => {
     expect(scorePuzzles([{ moves: 10, par: 10 }], ['a']).stars).toBe(3);
-    expect(scorePuzzles([{ moves: 15, par: 10 }], ['a']).stars).toBe(2);
-    expect(scorePuzzles([{ moves: 16, par: 10 }], ['a']).stars).toBe(1);
+    expect(scorePuzzles([{ moves: 13, par: 10 }], ['a']).stars).toBe(2);
+    expect(scorePuzzles([{ moves: 14, par: 10 }], ['a']).stars).toBe(1);
   });
 
   it('starting a board over puts the pieces back but keeps the count', () => {
