@@ -20,6 +20,7 @@ import { WoodScene } from './app/woodScene';
 import { WorkshopScene } from './app/workshopScene';
 import { TreehouseScene } from './app/treehouseScene';
 import { treasure, TREASURE_COUNT } from './content/treasures';
+import { KEEPSAKES } from './content/adventures';
 import { joinRounds } from './games/putt/party';
 import { PUTT_ROUNDS } from './games/putt/putt';
 import { BATTING_ROUNDS } from './games/sports/batting';
@@ -59,7 +60,7 @@ import { PIECES } from './content/blueStar';
 import { greeting, PERKS } from './content/explorers';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, PRESENTS, type FamilyId, type HatKind } from './content/cast';
 import { SaveStore } from './core/save';
-import { clockNow, seasonAt } from './content/seasons';
+import { clockNow, seasonAt, seasonOf } from './content/seasons';
 import { Sky } from './content/sky';
 import { fillPages, PAGES, prettyDay, type PageDef } from './content/scrapbook';
 import { paintPage } from './app/scrapbookView';
@@ -108,6 +109,8 @@ const hub = new Homestead(shared, {
   huntFound: store.data.hunt.found,
   wildlife: store.data.wildlife,
   treasures: store.data.treasures,
+  keepsakes: store.data.keepsakes,
+  season: seasonOf(clockNow()),
 });
 const hubView = new HubView(canvas, hub);
 hubView.calm = reducedMotion;
@@ -940,6 +943,32 @@ function onHubEvent(e: HubEvent): void {
       toast.show(`<b>${t.name}</b>${t.text} <span class="tag">${n === 1 ? 'On the treehouse shelf now' : `${n}/${TREASURE_COUNT} on the treehouse shelf`}</span>`, 5);
       break;
     }
+    case 'made':
+      store.data.keepsakes = { made: { ...hub.keep.made }, art: hub.keep.art, finds: [...hub.keep.finds] };
+      store.save();
+      if (e.text) toast.show(`<b>${e.joined ? 'Made it together' : e.who}</b>${e.text}`, 3.6);
+      break;
+    case 'join':
+      sfx.collect();
+      toast.show(`<b>Join in</b>${e.text}`, 3.2);
+      break;
+    case 'keepsake':
+      store.data.keepsakes = { made: { ...hub.keep.made }, art: hub.keep.art, finds: [...hub.keep.finds] };
+      store.save();
+      toast.show(`<b>${KEEPSAKES[e.id]?.name ?? ''}</b>${e.text}`, 3.2);
+      break;
+    case 'tracks':
+      toast.show(`<b>${e.name}</b>${e.text}`, 3.6);
+      break;
+    case 'kidsFx':
+      if (e.kind === 'clack') sfx.tock(2);
+      else if (e.kind === 'splash') sfx.plop();
+      else sfx.scrape();
+      break;
+    case 'washed':
+      store.data.keepsakes.art = false;
+      store.save();
+      break;
     case 'dogPet':
       sfx.yip();
       toast.show(`<b>${e.dog}</b>${e.text}`, 2.6);
@@ -2279,7 +2308,7 @@ function startTreehouse(): void {
   reveal();
   game?.exit();
   const d = store.data;
-  game = new TreehouseScene(ctx, { explorer: hub.explorer, look: d.treehouse, treasures: d.treasures, wildlife: d.wildlife }, hub, hubView, () => sky.light);
+  game = new TreehouseScene(ctx, { explorer: hub.explorer, look: d.treehouse, treasures: d.treasures, wildlife: d.wildlife, keepsakes: d.keepsakes }, hub, hubView, () => sky.light);
   mode = 'game';
   syncScreens();
   game.enter({ cosmetics: d.cosmetics, decor: decor(), insetTop: insetTop() });
@@ -2540,6 +2569,12 @@ function syncSky(dt: number): void {
   hub.phase = sky.phase;
   hubView.decor.light = sky.light;
   hubView.decor.weather = w;
+  // The time of year, and frost on a clear winter morning that burns off by afternoon.
+  const season = seasonOf(clockNow());
+  if (hubView.season !== season) hubView.setSeason(season);
+  hub.season = season;
+  const frosty = season === 'winter' && sky.phase === 'morning' && w.rain < 0.1 ? 1 : 0;
+  hubView.frost += (frosty - hubView.frost) * Math.min(1, dt * 0.5);
   // Rain on the roof up in the treehouse, too.
   sfx.setRain(!stack.length && (mode === 'hub' || game instanceof TreehouseScene) ? w.rain : 0);
   // Thunder a moment after each flash, further off the dimmer it was.

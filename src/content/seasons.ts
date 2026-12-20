@@ -25,6 +25,15 @@ export interface Season {
  */
 const SUNSET = [18.1, 18.5, 19.8, 20.2, 20.5, 20.85, 20.85, 20.4, 19.85, 19.25, 17.75, 17.65];
 
+/** The four seasons, the way they go in West Texas (a long summer, a short winter). */
+export type SeasonName = 'spring' | 'summer' | 'autumn' | 'winter';
+
+const SEASON_BY_MONTH: SeasonName[] = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'winter'];
+
+export function seasonOf(d: Date): SeasonName {
+  return SEASON_BY_MONTH[d.getMonth()];
+}
+
 export function sunsetHour(month: number): number {
   return SUNSET[((month % 12) + 12) % 12];
 }

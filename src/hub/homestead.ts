@@ -40,8 +40,25 @@ import {
 } from './missions';
 import { canSpot, createWildlife, MOCK_SONGS, updateWildlife, type Wild } from './wildlife';
 import { createBluebird, perchesFor, updateBluebird, type Bluebird, type Perch } from './bluebird';
-import type { SpeciesId } from '../content/wildlife';
-import type { Phase, Weather } from '../content/sky';
+import { TRACKS, TRACKS_WET, type SpeciesId, type Tracks } from '../content/wildlife';
+import { CLEAR, type Phase, type Weather } from '../content/sky';
+import type { SeasonName } from '../content/seasons';
+import type { Keepsakes } from '../core/save';
+import {
+  DIRT_ART,
+  DONE_LINES,
+  FAIRY_HOUSE,
+  FINDS,
+  FLOWER_JAR,
+  GRANDPA_FLOWERS,
+  KEEPSAKES,
+  LEAF_PILE,
+  SNOWMAN,
+  ROCK_TOWER,
+  STICK_FORT,
+  towerStones,
+  type AdventureId,
+} from '../content/adventures';
 import { treasure } from '../content/treasures';
 import { Flock, type Egg, type FlockEvent } from './chickens';
 import { Creek, inCreek, onStone, ROCK_LINES, type Dig, type RockFind } from './creek';
@@ -248,7 +265,10 @@ export type HubAction =
   | { kind: 'treehouse'; label: string }
   | { kind: 'dog'; label: string; dog: HubDog }
   | { kind: 'brush'; label: string; donkey: HubDonkey }
-  | { kind: 'play'; label: string; cat: HubCat };
+  | { kind: 'play'; label: string; cat: HubCat }
+  | { kind: 'join'; label: string }
+  | { kind: 'keepsake'; label: string; id: AdventureId }
+  | { kind: 'tracks'; label: string; tracks: Tracks };
 
 export type HubEvent =
   | { type: 'ornament'; id: string; x: number; y: number; count: number }
@@ -298,6 +318,12 @@ export type HubEvent =
   | { type: 'hen'; what: FlockEvent['type']; x: number; y: number }
   | { type: 'feed'; n: number; x: number; y: number }
   | { type: 'egg'; x: number; y: number }
+  | { type: 'made'; id: AdventureId; joined: boolean; who: string; text: string | null; x: number; y: number }
+  | { type: 'join'; text: string }
+  | { type: 'keepsake'; id: AdventureId; text: string; x: number; y: number }
+  | { type: 'tracks'; name: string; text: string; x: number; y: number }
+  | { type: 'kidsFx'; kind: 'clack' | 'splash' | 'rustle'; x: number; y: number }
+  | { type: 'washed' }
   | { type: 'frog'; croak: boolean; x: number; y: number }
   | { type: 'stone'; n: number; x: number; y: number }
   | { type: 'rock'; find: RockFind; text: string; x: number; y: number }
@@ -570,7 +596,7 @@ export class Homestead {
   /** Seconds until the hens have eggs for Mom again. */
   eggT = 0;
   /** The weather and the time of day (set by the app from the sky each frame). */
-  weather: Weather = { kind: 'sunny', cloud: 0, rain: 0, storm: 0, wet: 0, rainbow: 0, flash: 0, flashN: -1 };
+  weather: Weather = { ...CLEAR };
   phase: Phase = 'afternoon';
   /** The hens and the rooster (see chickens.ts). */
   readonly flock: Flock;
@@ -586,6 +612,21 @@ export class Homestead {
   private soaked = false;
   /** Seconds before the dogs might next start a game with the kids on their own. */
   private zoomT = 25;
+  /** What the kids have made and found (saved). */
+  keep: Keepsakes;
+  /** The time of year (for what the kids feel like doing, and what's out). */
+  season: SeasonName;
+  /** Flowers just left on Grandpa's porch, and he hasn't found them yet. */
+  private flowersNew = false;
+
+  /** A hot summer afternoon: dogs pant and flop down sooner, hens take more dust baths. */
+  get hot(): boolean {
+    return this.season === 'summer' && this.phase === 'afternoon' && this.weather.cloud < 0.5 && this.weather.rain < 0.05;
+  }
+  /** A snowman, for as long as the snow lasts. */
+  private snowman = false;
+  /** Seconds left of Grandpa handing out treats (the chihuahuas dance round him). */
+  private treatT = 0;
   /** Grandpa calling out something cheerful: what, and seconds left on the bubble. */
   grandpaSays: { text: string; t: number } | null = null;
   private sayT = 6;
@@ -603,12 +644,23 @@ export class Homestead {
 
   constructor(
     readonly shared: SharedWorld,
-    opts: { explorer: FamilyId; ornaments: string[]; discoveries: string[]; huntFound: string[]; wildlife?: string[]; treasures?: string[] },
+    opts: {
+      explorer: FamilyId;
+      ornaments: string[];
+      discoveries: string[];
+      huntFound: string[];
+      wildlife?: string[];
+      treasures?: string[];
+      keepsakes?: Keepsakes;
+      season?: SeasonName;
+    },
   ) {
     this.map = shared.map;
     this.flock = new Flock(shared.world, shared.nav, new Rng(1416));
     this.creek = new Creek(new Rng(2652));
     this.treasures = new Set(opts.treasures ?? []);
+    this.keep = opts.keepsakes ? { made: { ...opts.keepsakes.made }, art: opts.keepsakes.art, finds: [...opts.keepsakes.finds] } : { made: {}, art: false, finds: [] };
+    this.season = opts.season ?? 'summer';
     this.family = new FamilyLife(shared.world, (a, t, s, dt) => this.moveAgent(a, t, s, dt, 10), this.life);
     this.explorer = opts.explorer;
     this.ornaments = new Set(opts.ornaments);
@@ -726,6 +778,7 @@ export class Homestead {
 
   private placeNpcs(): void {
     this.family.reset([], false);
+    this.family.explorer = this.explorer;
     this.npcs = FAMILY_ORDER.filter((id) => id !== this.explorer).map((who) => this.family.create(who));
   }
 
@@ -942,7 +995,9 @@ export class Homestead {
     // Grandpa walks everywhere like he's late for something.
     if (this.mission?.kind !== 'race') p.maxSpeed = this.speedBase * (this.onPath ? PATH_BOOST : 1) * (this.explorer === 'grandpa' && !this.ride ? 1.1 : 1);
     if (!wasRiding && !held) updatePlayer(p, input, this.shared.world, dt);
-    this.family.update(this.npcs, this.player, dt, this.gathered);
+    this.family.env = { phase: this.phase, weather: this.weather, season: this.season };
+    this.family.update(this.npcs, this.player, dt, this.gathered, !!this.mission || !!this.family.moto?.player);
+    this.afterFamily();
     const ride = this.family.moto;
     if (ride?.player) {
       // Along for the ride: sit tight on the seat.
@@ -961,6 +1016,7 @@ export class Homestead {
     this.updateBall(dt);
     this.eggT = Math.max(0, this.eggT - dt);
     this.updateGrandpaSays(dt);
+    this.treatT = Math.max(0, this.treatT - dt);
     for (const d of this.dogs) this.updateDog(d, dt);
     this.donkeysNotice();
     for (const d of this.donkeys) this.updateDonkey(d, dt);
@@ -1066,12 +1122,24 @@ export class Homestead {
       const partner = this.npcs.find((n) => n.who === MOTO_RIDERS[seat === 'driver' ? 'passenger' : 'driver']);
       if (partner && !partner.outing) out.push({ kind: 'moto', label: `Ride with ${FAMILY[partner.who].name}` });
     }
+    // Natalie and Jay, busy with something: join in.
+    const adv = this.family.adv;
+    if (!m && adv && adv.phase === 'play' && !adv.joined && adv.kids.some((n) => dist(n, p) < 110)) out.push({ kind: 'join', label: 'Join in' });
+    // Something they made, up close.
+    if (!m && !this.ride) {
+      const k = this.keepsakeSpots().find((q) => dist(q, p) < (q.id === 'dirtArt' ? 70 : 52) && !(adv && adv.def.id === q.id));
+      const what = k && KEEPSAKES[k.id];
+      if (k && what && !(k.id === 'rockTower' && towerStones(this.keep.made.rockTower ?? 0) >= 7)) out.push({ kind: 'keepsake', label: what.label, id: k.id });
+    }
     // Up the ladder into the treehouse (not on wheels).
     if (!m && !this.ride && dist(p, TREEHOUSE_LADDER) < 46) out.push({ kind: 'treehouse', label: 'Climb up' });
     // Little things to pick up and poke at.
     const egg = this.flock.nearestEgg(p, 34);
     if (egg) out.push({ kind: 'egg', label: 'Pick up egg', egg });
     if (this.feather && dist(p, this.feather) < 36) out.push({ kind: 'feather', label: 'Pick up feather' });
+    // Footprints in the mud after rain.
+    const tr = this.weather.wet >= TRACKS_WET && !this.ride ? TRACKS.find((t) => dist(t, p) < 44) : undefined;
+    if (tr) out.push({ kind: 'tracks', label: 'Look at the tracks', tracks: tr });
     const dig = this.creek.nearestDig(p, this.treasures);
     if (dig && !this.ride) out.push({ kind: 'dig', label: 'Dig here', dig });
     const rock = this.creek.nearestRock(p);
@@ -1210,6 +1278,29 @@ export class Homestead {
       case 'treehouse':
         this.emit({ type: 'treehouse' });
         break;
+      case 'join': {
+        const def = this.family.joinAdventure();
+        if (def) {
+          this.player.throwT = 0.4;
+          this.emit({ type: 'join', text: def.join });
+        }
+        break;
+      }
+      case 'tracks':
+        this.emit({ type: 'tracks', name: a.tracks.name, text: a.tracks.text, x: a.tracks.x, y: a.tracks.y });
+        break;
+      case 'keepsake': {
+        const what = KEEPSAKES[a.id]!;
+        const at = this.keepsakeSpots().find((q) => q.id === a.id)!;
+        // Your own rock on the tower: it's that much taller for good.
+        if (a.id === 'rockTower') {
+          this.keep.made.rockTower = (this.keep.made.rockTower ?? 0) + 1;
+          this.emit({ type: 'kidsFx', kind: 'clack', x: at.x, y: at.y });
+        } else if (a.id === 'leafPile') this.emit({ type: 'kidsFx', kind: 'rustle', x: at.x, y: at.y });
+        this.player.throwT = 0.3;
+        this.emit({ type: 'keepsake', id: a.id, text: what.lines[Math.floor(this.life.next() * what.lines.length)], x: at.x, y: at.y });
+        break;
+      }
       case 'dog': {
         const d = a.dog;
         const brush = d.stinkT > 0;
@@ -1267,6 +1358,86 @@ export class Homestead {
     }
   }
 
+  /* --- The kids' keepsakes, and Grandpa's animals ------------------------------------------ */
+
+  /** Where the things the kids have made are standing right now. */
+  keepsakeSpots(): { id: AdventureId; x: number; y: number }[] {
+    const made = this.keep.made;
+    const out: { id: AdventureId; x: number; y: number }[] = [];
+    if (made.rockTower) out.push({ id: 'rockTower', ...ROCK_TOWER });
+    if (made.fairyHouse) out.push({ id: 'fairyHouse', ...FAIRY_HOUSE });
+    if (made.fort) out.push({ id: 'fort', ...STICK_FORT });
+    if (this.keep.art) out.push({ id: 'dirtArt', ...DIRT_ART });
+    if (made.flowers) out.push({ id: 'flowers', ...FLOWER_JAR });
+    if (made.leafPile && this.season === 'autumn') out.push({ id: 'leafPile', ...LEAF_PILE });
+    if (this.snowman) out.push({ id: 'snow', ...SNOWMAN });
+    return out;
+  }
+
+  /** Pick up after the family's step: finished adventures, Grandpa's animal business, little noises. */
+  private afterFamily(): void {
+    const f = this.family;
+    const p = this.player;
+    for (const m of f.made) {
+      const k = this.keep;
+      k.made[m.id] = (k.made[m.id] ?? 0) + (m.joined && m.id === 'rockTower' ? 2 : 1);
+      if (m.id === 'dirtArt') k.art = true;
+      if (m.id === 'flowers') this.flowersNew = true;
+      if (m.id === 'snow') this.snowman = true;
+      const near = dist(m.at, p) < 520;
+      let text = DONE_LINES[m.id]?.replace('{n}', String(towerStones(k.made.rockTower ?? 0))) ?? null;
+      if (m.id === 'collect') {
+        // Something for the nature shelf: new this season if there's anything left to find.
+        const pool = FINDS[this.season];
+        const fresh = pool.filter((x) => !k.finds.includes(x.id));
+        const find = fresh.length ? fresh[Math.floor(this.life.next() * fresh.length)] : null;
+        if (find) k.finds.push(find.id);
+        const who = FAMILY[m.kids[Math.floor(this.life.next() * m.kids.length)]].name;
+        text = find ? `${who} found ${find.name}. It's going on the treehouse shelf.` : `${who} found a nice rock. The treehouse shelf is getting full.`;
+      }
+      this.emit({ type: 'made', id: m.id, joined: m.joined, who: m.kids.map((w) => FAMILY[w].name).join(' and '), text: near ? text : null, x: m.at.x, y: m.at.y });
+    }
+    f.made = [];
+    for (const c of f.cues) {
+      if (c.who !== 'grandpa') continue;
+      const g = this.npcs.find((n) => n.who === 'grandpa');
+      if (!g) continue;
+      if (c.stop === 'hens' && !this.flock.feed) this.flock.scatterFeed(g);
+      else if (c.stop === 'donkeys') this.callDonkey(g, 6);
+      else if (c.stop === 'pups') this.treatT = 2.2;
+    }
+    f.cues = [];
+    for (const e of f.fx) if (dist(e, p) < 420) this.emit({ type: 'kidsFx', kind: e.kind, x: e.x, y: e.y });
+    f.fx = [];
+    // Grandpa coming across the flowers on his steps.
+    const g = this.grandpaAt();
+    if (this.flowersNew && g && dist(g, FLOWER_JAR) < 90) {
+      this.flowersNew = false;
+      f.say('grandpa', GRANDPA_FLOWERS);
+      const n = this.npcs.find((x) => x.who === 'grandpa');
+      if (n) n.cheerT = 1.1;
+    }
+    // The snowman goes when the snow does.
+    if (this.snowman && this.weather.cover < 0.15 && !(f.adv && f.adv.def.id === 'snow')) this.snowman = false;
+    // Rain smooths the dirt drawings away. They'll draw new ones.
+    if (this.keep.art && this.weather.wet >= 0.45 && !(f.adv && f.adv.def.id === 'dirtArt')) {
+      this.keep.art = false;
+      this.emit({ type: 'washed' });
+    }
+  }
+
+  /** A donkey comes over to the round pen fence to see someone (you, or Grandpa with a scratch). */
+  private callDonkey(who: Vec, t = 8): void {
+    if (this.donkeys.some((d) => d.state === 'come' || d.state === 'eat' || d.state === 'greet')) return;
+    const keen = this.donkeys.find((d) => d.def.id === 'chewy') ?? this.donkeys[0];
+    const other = this.donkeys.find((d) => d !== keen);
+    const d = keen.state === 'sulk' && other ? other : keen;
+    const ang = Math.atan2(who.y - this.pen.y, who.x - this.pen.x);
+    d.state = 'greet';
+    d.target = { x: this.pen.x + Math.cos(ang) * (this.pen.r - 40), y: this.pen.y + Math.sin(ang) * (this.pen.r - 40) };
+    d.t = t;
+  }
+
   /** A creek treasure, found for keeps (once). */
   private findTreasure(id: string, at: Vec): void {
     if (this.treasures.has(id) || !treasure(id)) return;
@@ -1278,7 +1449,7 @@ export class Homestead {
 
   private updateFlock(dt: number): void {
     const people = [this.player, ...this.npcs.map((n) => ({ x: n.x, y: n.y, vx: (n.x - n.px) / dt, vy: (n.y - n.py) / dt }))];
-    const evs = this.flock.update(dt, { people, dogs: this.dogs, grandpa: this.grandpaAt(), phase: this.phase, weather: this.weather });
+    const evs = this.flock.update(dt, { people, dogs: this.dogs, grandpa: this.grandpaAt(), phase: this.phase, weather: this.weather, hot: this.hot });
     for (const e of evs) if (dist(e, this.player) < 600) this.emit({ type: 'hen', what: e.type, x: e.x, y: e.y });
   }
 
@@ -1503,7 +1674,7 @@ export class Homestead {
       const side = fromAngle(p.heading + Math.PI / 2, 34 * d.side);
       const target = { x: p.x + back.x + side.x, y: p.y + back.y + side.y };
       const far = dist(d, target);
-      if (p.idleT > 5 && far < 90) d.state = 'rest';
+      if (p.idleT > (this.hot ? 2 : 5) && far < 90) d.state = 'rest';
       if (d.state === 'rest' && (p.idleT < 0.1 || far > 120)) d.state = 'follow';
       if (d.state === 'rest' && !this.gathered && p.idleT > (SNIFF_AFTER[d.def.id] ?? 12) && this.life.next() < dt * 0.25) this.startSniff(d);
       this.maybeZoom(d, dt);
@@ -1639,13 +1810,7 @@ export class Homestead {
     }
     if (this.greeted || p.idleT < 1.2 || this.donkeys.some((d) => d.state === 'come' || d.state === 'eat' || d.state === 'greet')) return;
     this.greeted = true;
-    const keen = this.donkeys.find((d) => d.def.id === 'chewy') ?? this.donkeys[0];
-    const other = this.donkeys.find((d) => d !== keen);
-    const who = keen.state === 'sulk' && other ? other : keen;
-    const ang = Math.atan2(p.y - this.pen.y, p.x - this.pen.x);
-    who.state = 'greet';
-    who.target = { x: this.pen.x + Math.cos(ang) * (this.pen.r - 40), y: this.pen.y + Math.sin(ang) * (this.pen.r - 40) };
-    who.t = 8;
+    this.callDonkey(p);
   }
 
   private updateDonkey(d: HubDonkey, dt: number): void {
@@ -1917,7 +2082,15 @@ export class Homestead {
     let speed = 70;
     // Grandpa gets no guarding at all: just wagging, and a dance around his feet.
     const grandpa = this.explorer === 'grandpa';
-    if (outside < 150 && !this.gathered && (d.heartT <= 0 || grandpa) && !(d.state === 'sit' && d.t > 0 && dist(d, p) < 44)) {
+    const treats = this.treatT > 0 && outside >= 150 ? this.npcs.find((n) => n.who === 'grandpa') : null;
+    if (treats) {
+      // A treat from Grandpa: up on their back legs, round and round his feet.
+      d.state = 'guard';
+      speed = 120;
+      const a = this.clock * 2.2 + i * Math.PI;
+      d.target = { x: Math.max(b.x0, Math.min(b.x1, treats.x + Math.cos(a) * 30)), y: Math.max(b.y0, Math.min(b.y1, treats.y + Math.sin(a) * 14 + 8)) };
+      d.heartT = Math.max(d.heartT, 0.4);
+    } else if (outside < 150 && !this.gathered && (d.heartT <= 0 || grandpa) && !(d.state === 'sit' && d.t > 0 && dist(d, p) < 44)) {
       d.state = 'guard';
       speed = 150;
       if (outside < 1) {
@@ -2278,7 +2451,7 @@ export class Homestead {
 
   private updateWild(dt: number): void {
     const p = this.player;
-    const bolted = updateWildlife(this.wild, [p, ...this.dogs], dt, this.life, this.weather.wet);
+    const bolted = updateWildlife(this.wild, [p, ...this.dogs], dt, this.life, { wet: this.weather.wet, rain: this.weather.rain, phase: this.phase, season: this.season });
     // The heron lifts off the shallows and, the first time, leaves a feather behind on the bank.
     const heron = bolted.find((w) => w.sp === 'heron');
     if (heron && !this.feather && !this.treasures.has('feather')) {

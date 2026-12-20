@@ -182,7 +182,7 @@ async function portrait() {
   await page.screenshot({ path: `${OUT}/p-board.png` });
   await page.click('#board [data-close]');
   await page.click('#hub-wild');
-  check('field guide opens with all twelve species', (await visible(page, '#field')) && (await page.locator('#field-list li').count()) === 12);
+  check('field guide opens with all sixteen species', (await visible(page, '#field')) && (await page.locator('#field-list li').count()) === 16);
   await page.click('#field [data-close]');
   await page.click('#hub-hud [data-open="map"]');
   await page.waitForTimeout(200);
@@ -622,9 +622,38 @@ async function wilderness() {
   await page.waitForTimeout(300);
   check('hens: tapping picks the egg up', (await b89(page, () => window.__b89.hub.flock.eggs.length)) === 0);
   await page.screenshot({ path: `${OUT}/p-hens.png` });
+  // The kids off on one of their own adventures: walk up, they say hi, and you can join in.
+  const started = await b89(page, () => {
+    const h = window.__b89.hub;
+    const f = h.family;
+    if (!f.startAdventure(h.npcs, 'fort')) return false;
+    for (const n of f.adv.kids) {
+      const s = f.adv.def.stand[n.who];
+      n.x = s.x;
+      n.y = s.y;
+    }
+    return true;
+  });
+  await page.waitForTimeout(400);
+  check('adventure: the kids get to their fort', started && (await b89(page, () => window.__b89.hub.family.adv?.phase)) === 'play');
+  await b89(page, () => {
+    const h = window.__b89.hub;
+    const k = h.family.adv.kids[0];
+    h.teleport(k.x, k.y + 60);
+    window.__b89.hubView.snap();
+  });
+  await page.waitForTimeout(400);
+  const joinBtn = (await page.textContent('#act-label')) === 'Join in' ? '#act-btn' : (await page.textContent('#act2-label')) === 'Join in' ? '#act2-btn' : null;
+  check('adventure: walking up offers "Join in"', !!joinBtn);
+  if (joinBtn) await press(page, joinBtn);
+  await page.waitForTimeout(300);
+  check('adventure: joining in', await b89(page, () => window.__b89.hub.family.adv?.joined === true));
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${OUT}/p-adventure.png` });
   for (const [q, name] of [
     ['weather=rain', 'rain'],
     ['weather=storm', 'storm'],
+    ['weather=snow', 'snow'],
     ['time=night', 'night'],
     ['time=golden', 'golden'],
   ]) {
@@ -633,7 +662,7 @@ async function wilderness() {
     await tap(page, '#play-btn');
     await page.waitForTimeout(800);
     const d = await b89(page, () => ({ w: window.__b89.hubView.decor.weather, l: window.__b89.hubView.decor.light }));
-    const ok = name === 'rain' ? d.w.rain > 0.5 : name === 'storm' ? d.w.storm > 0.5 : name === 'night' ? d.l.dark > 0.5 && d.l.lamps > 0.5 : d.l.warm > 0.05 && d.l.dark < 0.3;
+    const ok = name === 'snow' ? d.w.snow > 0.3 && d.w.cover > 0.5 : name === 'rain' ? d.w.rain > 0.5 : name === 'storm' ? d.w.storm > 0.5 : name === 'night' ? d.l.dark > 0.5 && d.l.lamps > 0.5 : d.l.warm > 0.05 && d.l.dark < 0.3;
     check(`?${q} shows ${name}`, ok);
     await page.screenshot({ path: `${OUT}/p-${name}.png` });
   }

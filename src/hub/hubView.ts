@@ -19,11 +19,13 @@ import { MOCK_SONGS, VULTURE_ALT } from './wildlife';
 import { SETTLE } from './bluebird';
 import { drawBluebird, drawVultureShadow, drawWild } from '../render/wildlife';
 import { SILLY_HATS } from '../content/hatday';
-import { species } from '../content/wildlife';
+import { species, TRACKS, TRACKS_WET } from '../content/wildlife';
 import { drawChicken } from '../render/animals';
-import { drawDigSpot, drawEgg, drawFeather, drawFeed, drawFrog, drawHollow, drawPool, drawRipple, drawRock, drawRunningCreek, drawScuttle, drawStone } from '../render/creekLife';
+import { drawDigSpot, drawEgg, drawFeather, drawTracks, drawFeed, drawFrog, drawHollow, drawPool, drawRipple, drawRock, drawRunningCreek, drawScuttle, drawStone } from '../render/creekLife';
 import { POOLS, ROCKS, STONES } from './creek';
 import { CREEK, HOLLOW_OAK } from '../world/ranch';
+import { towerStones, type AdventureId } from '../content/adventures';
+import { drawDirtArt, drawFairyHouse, drawFlowerJar, drawLeafPile, drawRockTower, drawSnowman, drawStickFort } from '../render/keepsakes';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -71,6 +73,48 @@ export class HubView extends WorldView {
     this.clampCam();
   }
 
+  /** Something the kids made, `k` of the way built. */
+  private drawKeepsake(ctx: CanvasRenderingContext2D, id: AdventureId, x: number, y: number, k: number, clock: number): void {
+    const made = this.hub.keep.made;
+    const building = k < 1 && this.hub.family.adv?.def.id === id;
+    // Drawn a touch bigger than life, so they read on a phone.
+    const big = KEEPSAKE_SCALE[id] ?? 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(big, big);
+    x = 0;
+    y = 0;
+    switch (id) {
+      case 'rockTower':
+        {
+          // Built up from however tall it already was.
+          const was = towerStones(made.rockTower ?? 0);
+          const to = building ? towerStones((made.rockTower ?? 0) + 1) : was;
+          drawRockTower(ctx, x, y, Math.max(1, Math.round(was + (to - was) * k)));
+        }
+        break;
+      case 'fairyHouse':
+        drawFairyHouse(ctx, x, y, made.fairyHouse ?? 1, building && !made.fairyHouse ? k : 1);
+        break;
+      case 'fort':
+        drawStickFort(ctx, x, y, building && !made.fort ? k : 1);
+        break;
+      case 'dirtArt':
+        drawDirtArt(ctx, x, y, building && this.hub.keep.art ? 1 : k);
+        break;
+      case 'flowers':
+        drawFlowerJar(ctx, x, y);
+        break;
+      case 'leafPile':
+        drawLeafPile(ctx, x, y, building && !made.leafPile ? k : 1, clock);
+        break;
+      case 'snow':
+        drawSnowman(ctx, x, y, k);
+        break;
+    }
+    ctx.restore();
+  }
+
   handleEvent(e: HubEvent): void {
     switch (e.type) {
       case 'ornament':
@@ -100,6 +144,20 @@ export class HubView extends WorldView {
         break;
       case 'roundsDone':
         this.confetti();
+        break;
+      case 'made':
+        if (e.text) this.burst('spark', e.x, e.y - 16, C.gold, 80, 10);
+        break;
+      case 'keepsake':
+        if (e.id === 'leafPile') this.burst('dust', e.x, e.y - 6, '#d9862e', 110, 16);
+        else if (e.id === 'snow') this.burst('spark', e.x, e.y - 20, '#ffffff', 50, 6);
+        else this.burst('spark', e.x, e.y - 12, '#fff3b0', 50, 5);
+        break;
+      case 'kidsFx':
+        if (e.kind === 'splash') {
+          this.burst('spark', e.x, e.y - 4, '#a6e0ef', 80, 6);
+          this.ring(e.x, e.y, 18, '#d8f2fa');
+        } else if (e.kind === 'rustle') this.burst('dust', e.x, e.y - 4, '#c9a46a', 50, 5);
         break;
       case 'splash':
         this.burst('spark', e.x, e.y - 4, '#a6e0ef', e.big ? 120 : 80, e.big ? 9 : 5);
@@ -349,6 +407,8 @@ export class HubView extends WorldView {
           for (const r of h.creek.ripples) if (inBox(r, v, 30)) drawRipple(ctx, r.x, r.y, r.t, r.big);
           if (h.feather && inBox(h.feather, v, 20)) drawFeather(ctx, h.feather.x, h.feather.y);
         }
+        // Footprints in the mud after rain, fading as it dries.
+        if (wet > TRACKS_WET * 0.8) for (const t of TRACKS) if (inBox(t, v, 40)) drawTracks(ctx, t.kind, t.x, t.y, t.a, (wet - TRACKS_WET * 0.8) / 0.15);
         // Scratch grains, and eggs where the hens left them.
         const fd = h.flock.feed;
         if (fd && inBox(fd, v, 40)) drawFeed(ctx, fd.x, fd.y, fd.t);
@@ -533,12 +593,24 @@ export class HubView extends WorldView {
                   ? { speed01: 0.14, walkPhase: clock * 7 }
                   : { speed01: moving ? 0.3 : 0, walkPhase: n.walkPhase }),
                 clock: clock + n.home.x,
-                // Tools stay put at the breakfast table.
-                hold: h.gathered ? null : n.hold,
+                // Tools stay put at the breakfast table; out on an adventure, whatever they've got.
+                hold: h.gathered ? null : (h.family.advProp(n) ?? n.hold),
                 hat: this.sillyHat(n.who),
                 ...npcGesture(n, clock),
               }),
           });
+        }
+        // Things the kids made, and whatever they're making right now.
+        const adv = h.family.adv;
+        const onSite = adv && BUILT_ON_SITE.has(adv.def.id) && adv.phase === 'play' ? adv.def.id : null;
+        for (const q of h.keepsakeSpots()) {
+          if (onSite === q.id || !inBox(q, v, 80)) continue;
+          items.push({ y: q.y, draw: () => this.drawKeepsake(ctx, q.id, q.x, q.y, 1, clock) });
+        }
+        if (adv && onSite && inBox(adv.def.at, v, 80)) {
+          const k = clamp(adv.t / adv.len, 0.05, 1);
+          const at = adv.def.at;
+          items.push({ y: at.y, draw: () => this.drawKeepsake(ctx, adv.def.id, at.x, at.y, k, clock) });
         }
         // The start line by the treehouse, once scooter races are open.
         if ((h.raceOpen || m?.kind === 'race') && inBox(RACE_START, v, 60)) items.push({ y: RACE_START.y - 30, draw: () => drawStartLine(ctx, RACE_START.x, RACE_START.y, clock) });
@@ -587,6 +659,7 @@ export class HubView extends WorldView {
             },
           });
         }
+        const hot = h.hot;
         for (const d of h.dogs) {
           const x = lerp(d.px, d.x, alpha);
           const y = lerp(d.py, d.y, alpha);
@@ -607,6 +680,7 @@ export class HubView extends WorldView {
                 wag: d.wag,
                 ball: d.ball,
                 hat: this.hatsOn.has('dogs') ? (d.def.id === 'axle' ? 'topper' : 'party') : undefined,
+                pant: hot,
               }),
           });
         }
@@ -715,11 +789,11 @@ export class HubView extends WorldView {
           const y = lerp(w.py, w.y, alpha);
           const run = w.state === 'flee' || (w.sp === 'roadrunner' && !!w.goal);
           const walk = !run && (!!w.goal || w.state === 'return');
-          const actT = w.sp === 'armadillo' ? 0.5 : w.sp === 'scissortail' ? 1.4 : w.sp === 'mockingbird' ? 2.2 : w.sp === 'turkey' ? 1.2 : w.sp === 'hornedLizard' || w.sp === 'boxTurtle' ? 0.4 : w.sp === 'heron' ? 1 : 0.6;
+          const actT = w.sp === 'armadillo' ? 0.5 : w.sp === 'scissortail' ? 1.4 : w.sp === 'mockingbird' ? 2.2 : w.sp === 'turkey' ? 1.2 : w.sp === 'hornedLizard' || w.sp === 'boxTurtle' ? 0.4 : w.sp === 'heron' ? 1 : w.sp === 'barnOwl' ? 3 : w.sp === 'raccoon' ? 2.5 : 0.6;
           // Fading into the trees at the end of a run.
           const fade = w.state === 'flee' ? Math.min(1, w.t / 0.45) : 1;
           items.push({
-            y: w.sp === 'monarch' ? y + 30 : y,
+            y: w.sp === 'monarch' ? y + 30 : w.sp === 'barnOwl' ? y + 24 : y,
             draw: () => drawWild(ctx, w.sp, { x, y, z: w.z, faceX: w.faceX, run, walk, act: w.act > 0 ? w.act / actT : 0, phase: w.phase, clock, tint: w.tint, alpha: fade }),
           });
         }
@@ -838,6 +912,14 @@ export class HubView extends WorldView {
         h.pups.forEach((d, i) => {
           if (d.yipT > 0 && d.state !== 'inside') this.bubbleText(ctx, d.x + d.faceX * 8, d.y - 30 - i * 16, 'yip!');
         });
+        // The kids talking things over (and you, when you're one of them and in it).
+        for (const b of h.family.says) {
+          const n = h.npcs.find((x) => x.who === b.who);
+          const at = n ?? (b.who === h.explorer ? p : null);
+          if (!at || !inBox(at, v, 60) || (b.who === 'grandpa' && says)) continue;
+          const lift = 64 * FAMILY[b.who].look.scale + (n && dist(n, p) <= 240 && !onOuting(h, n.who) ? 36 : 14);
+          this.bubbleText(ctx, at.x, at.y - lift, b.text);
+        }
         // Name tags over family members when you're close.
         for (const n of h.gathered ? [] : h.npcs) {
           if (dist(n, p) > 240 || onOuting(h, n.who) || n.spookT > 0 || n.outing === 'seek') continue;
@@ -1030,6 +1112,11 @@ export class HubView extends WorldView {
     return c;
   }
 }
+
+const KEEPSAKE_SCALE: Partial<Record<AdventureId, number>> = { fairyHouse: 1.4, leafPile: 1.4, flowers: 1.25, snow: 1.3, rockTower: 1.15 };
+
+/** Adventures that make something right where they play (the rest carry it off, or keep it). */
+const BUILT_ON_SITE = new Set<AdventureId>(['rockTower', 'fairyHouse', 'fort', 'dirtArt', 'leafPile', 'snow']);
 
 /** How far away (world units) a family member can be and still get an edge marker. */
 const MARKER_RANGE = 1000;

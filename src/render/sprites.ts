@@ -1,4 +1,5 @@
 import { hash2, Rng } from '../core/math';
+import type { SeasonName } from '../content/seasons';
 import type { BuildingDef, FenceStyle, PropDef, TreeDef } from '../world/mapTypes';
 import { heartPath, star } from './characters';
 import { C } from './palette';
@@ -34,7 +35,53 @@ export interface Sprite {
 
 const REF_R = 60;
 
-function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
+/** Canopy colours through the year, by sprite variant (0..3): [outline, dark, mid, light], or null for bare branches. */
+type Canopy = [string, string, string, string] | null;
+const GREEN: Canopy = ['#2b5323', '#3f7a35', '#5f9e3f', '#8cc35a'];
+const LIVE_OAK_WINTER: Canopy = ['#2e4a26', '#45683a', '#62844a', '#86a062'];
+const CANOPY: Record<SeasonName, Canopy[]> = {
+  summer: [GREEN, GREEN, GREEN, GREEN],
+  spring: [
+    ['#2b5a23', '#4a8a3a', '#72b44a', '#a6d86a'],
+    ['#2b5a23', '#4a8a3a', '#72b44a', '#a6d86a'],
+    GREEN,
+    ['#2b5a23', '#4a8a3a', '#72b44a', '#a6d86a'],
+  ],
+  autumn: [
+    ['#5a3a16', '#a8782a', '#d9a23a', '#f0c85a'],
+    ['#5a2e14', '#a4502a', '#d9772e', '#f0a050'],
+    GREEN,
+    ['#4a2a16', '#8f3a24', '#bf5a2e', '#e08a4a'],
+  ],
+  // Live oaks keep their leaves; the rest stand bare.
+  winter: [null, LIVE_OAK_WINTER, null, LIVE_OAK_WINTER],
+};
+
+function paintBare(ctx: Ctx, rng: Rng, r: number): void {
+  ctx.strokeStyle = '#4a2f1b';
+  ctx.lineCap = 'round';
+  const branch = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
+    const x2 = x + Math.cos(a) * len;
+    const y2 = y + Math.sin(a) * len;
+    ctx.lineWidth = w + 2;
+    ctx.strokeStyle = '#3a2414';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.lineWidth = w;
+    ctx.strokeStyle = '#7a5a3e';
+    ctx.stroke();
+    if (depth <= 0) return;
+    branch(x2, y2, a - rng.range(0.3, 0.6), len * 0.72, w * 0.66, depth - 1);
+    branch(x2, y2, a + rng.range(0.3, 0.6), len * 0.72, w * 0.66, depth - 1);
+  };
+  branch(0, -r * 0.7, -Math.PI / 2 - 0.5, r * 0.5, 6, 3);
+  branch(0, -r * 0.7, -Math.PI / 2 + 0.45, r * 0.52, 6, 3);
+  branch(0, -r * 0.8, -Math.PI / 2, r * 0.42, 5, 2);
+}
+
+function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number, v = 0, season: SeasonName = 'summer'): void {
   const rng = new Rng(seed);
   const r = REF_R;
   ctx.lineJoin = 'round';
@@ -73,10 +120,11 @@ function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
         const x = Math.cos(a) * r * 0.55;
         const y = -r * 0.45 + Math.sin(a) * r * 0.35;
         blob(ctx, x, y, r * 0.42 + rng.range(-4, 4));
-        ctx.fillStyle = pass ? '#5f9e3c' : '#2f5a26';
+        const [edge, fill] = season === 'autumn' && v % 2 ? ['#5a2a1a', '#a8503a'] : season === 'winter' ? ['#3a4f2a', '#6a8248'] : ['#2f5a26', '#5f9e3c'];
+        ctx.fillStyle = pass ? fill : edge;
         if (pass === 0) {
           ctx.lineWidth = 6;
-          ctx.strokeStyle = '#2f5a26';
+          ctx.strokeStyle = edge;
           ctx.stroke();
         }
         ctx.fill();
@@ -106,9 +154,14 @@ function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
   ctx.lineWidth = 2;
   ctx.stroke();
   const cy = -r * 1.15;
-  const dark = variant === 'willow' ? '#4d8a3a' : '#3f7a35';
-  const mid = variant === 'willow' ? '#77b04f' : '#5f9e3f';
-  const light = variant === 'willow' ? '#a2d06a' : '#8cc35a';
+  const canopy = CANOPY[season][v];
+  if (!canopy) {
+    paintBare(ctx, rng, r);
+    return;
+  }
+  const summer = canopy === GREEN;
+  const [edge, dark, mid, light] =
+    variant === 'willow' && summer ? ['#2b5323', '#4d8a3a', '#77b04f', '#a2d06a'] : variant === 'willow' && season === 'winter' ? ['#3a4a26', '#6a7a3a', '#8a9a4a', '#a8b46a'] : canopy;
   const lobes: [number, number, number][] = [];
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + rng.range(-0.2, 0.2);
@@ -116,7 +169,7 @@ function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
   }
   for (const [x, y, rr] of lobes) {
     blob(ctx, x, y, rr + 3);
-    ctx.fillStyle = '#2b5323';
+    ctx.fillStyle = edge;
     ctx.fill();
   }
   for (const [x, y, rr] of lobes) {
@@ -134,8 +187,16 @@ function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
     ctx.fill();
     ctx.globalAlpha = 1;
   }
+  if (season === 'spring' && v % 2 === 0 && variant !== 'willow') {
+    // Blossom.
+    for (let i = 0; i < 14; i++) {
+      blob(ctx, rng.range(-r * 0.7, r * 0.7), cy + rng.range(-r * 0.5, r * 0.4), 2.6);
+      ctx.fillStyle = i % 3 ? '#fbe4ee' : '#f4a9c4';
+      ctx.fill();
+    }
+  }
   if (variant === 'willow') {
-    ctx.strokeStyle = '#5c9a3e';
+    ctx.strokeStyle = summer ? '#5c9a3e' : mid;
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     for (let i = 0; i < 14; i++) {
@@ -146,8 +207,8 @@ function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
       ctx.stroke();
     }
   } else {
-    // A few apples on some oaks.
-    if (seed % 3 === 0) {
+    // A few apples on some oaks, summer into fall.
+    if (seed % 3 === 0 && (season === 'summer' || (season === 'autumn' && summer))) {
       for (let i = 0; i < 6; i++) {
         blob(ctx, rng.range(-r * 0.6, r * 0.6), cy + rng.range(-r * 0.4, r * 0.4), 3.4);
         ctx.fillStyle = '#e04b3c';
@@ -159,7 +220,15 @@ function paintTree(ctx: Ctx, variant: TreeDef['variant'], seed: number): void {
 
 export class TreeSprites {
   private sprites = new Map<string, Sprite>();
+  private season: SeasonName = 'summer';
   constructor(private scale: number) {}
+
+  /** Repaint for the time of year. */
+  setSeason(s: SeasonName): void {
+    if (s === this.season) return;
+    this.season = s;
+    this.sprites.clear();
+  }
 
   setScale(s: number): void {
     if (Math.abs(s - this.scale) > 0.01) {
@@ -179,7 +248,7 @@ export class TreeSprites {
       const { c, ctx } = makeCanvas(w * k, h * k);
       ctx.scale(k, k);
       ctx.translate(w / 2, h - 8);
-      paintTree(ctx, t.variant, 1000 + v * 7919 + t.variant.length);
+      paintTree(ctx, t.variant, 1000 + v * 7919 + t.variant.length, v, this.season);
       s = { canvas: c, ax: w / 2, ay: h - 8, w, h, scale: k };
       this.sprites.set(key, s);
     }

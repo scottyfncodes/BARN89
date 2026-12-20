@@ -24,6 +24,7 @@ import {
   type FencePiece,
 } from './sprites';
 import { TerrainTiles, TILE } from './terrain';
+import type { SeasonName } from '../content/seasons';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -137,6 +138,10 @@ export class WorldView {
   /** Flat props to hide (Yard Boss draws its own flower beds). */
   hideFlat = false;
   private flakes: { x: number; y: number; s: number; v: number }[] = [];
+  /** The time of year (grass, leaves, fireflies). */
+  season: SeasonName = 'summer';
+  /** Frost on the ground on a winter morning, 0..1. */
+  frost = 0;
   private drops: { x: number; y: number; l: number; v: number }[] = [];
   /** Reduced motion: no lightning flashes, gentler rain. */
   calm = false;
@@ -153,6 +158,13 @@ export class WorldView {
     this.buildStatics();
     for (let i = 0; i < 70; i++) this.flakes.push({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2.2, v: 14 + Math.random() * 22 });
     for (let i = 0; i < 140; i++) this.drops.push({ x: Math.random(), y: Math.random(), l: 9 + Math.random() * 9, v: 0.9 + Math.random() * 0.5 });
+  }
+
+  /** Repaint the ground and the trees for the time of year. */
+  setSeason(s: SeasonName): void {
+    this.season = s;
+    this.tiles.setSeason(s);
+    this.trees.setSeason(s);
   }
 
   /** Caches shared between views of the same map, so switching scenes doesn't re-bake terrain. */
@@ -441,6 +453,11 @@ export class WorldView {
       }
     }
 
+    // Snow lying on the ground, or a morning frost: a white veil over the grass, thickest in the open.
+    const W0 = this.decor.weather;
+    const white = Math.max(W0?.cover ?? 0, this.frost * 0.3);
+    if (white > 0.01) this.drawWhite(ctx, v, white);
+
     // 2. Ground level: traffic, flat props, then the scene's own ground layer.
     this.drawTraffic(ctx, v, clock);
     if (!this.hideFlat) {
@@ -524,7 +541,8 @@ export class WorldView {
     // 5. Screen space.
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawWeather(ctx, clock);
-    if (this.decor.holiday) this.drawSnow(ctx, clock);
+    const snowing = this.decor.weather?.snow ?? 0;
+    if (this.decor.holiday || snowing > 0.02) this.drawSnow(ctx, clock, this.decor.holiday ? 1 : Math.min(1, snowing * 1.6));
     spec.screen?.(ctx, left, top, z);
     this.drawParticles(ctx, true);
     const vg = ctx.createRadialGradient(this.vw / 2, this.vh * 0.45, Math.min(this.vw, this.vh) * 0.45, this.vw / 2, this.vh / 2, Math.max(this.vw, this.vh) * 0.75);
@@ -666,7 +684,8 @@ export class WorldView {
     }
     if (W) {
       // Cloud cools and softens the light a little; a storm darkens it more, never to night.
-      tint = mixHex(tint, '#c9cfdb', W.cloud * 0.3 + W.storm * 0.25);
+      // Snow light is overcast but bright: cool white rather than grey.
+      tint = mixHex(tint, mixHex('#c9cfdb', '#eef2f8', Math.min(1, W.snow * 2)), W.cloud * 0.3 + W.storm * 0.25);
       warm *= 1 - W.cloud * 0.8;
       lamps = Math.max(lamps, W.storm * 0.6);
     }
@@ -688,7 +707,8 @@ export class WorldView {
       ctx.fillRect(left - 20, top - 20, vw + 40, vh + 40);
     }
     if (look.lamps > 0.02) this.drawLamps(ctx, v, clock, look.lamps);
-    if (look.dark > 0.3) this.drawFireflies(ctx, v, clock, (look.dark - 0.3) / 0.7);
+    // Fireflies are a warm-weather thing.
+    if (look.dark > 0.3 && (this.season === 'summer' || this.season === 'spring')) this.drawFireflies(ctx, v, clock, (look.dark - 0.3) / 0.7);
     ctx.restore();
   }
 
@@ -796,15 +816,43 @@ export class WorldView {
     }
   }
 
-  private drawSnow(ctx: Ctx, clock: number): void {
+  private drawSnow(ctx: Ctx, clock: number, amount = 1): void {
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (const f of this.flakes) {
+    const n = Math.ceil(this.flakes.length * amount);
+    for (let i = 0; i < n; i++) {
+      const f = this.flakes[i];
       const y = (f.y * this.vh + clock * f.v) % (this.vh + 10);
       const x = (f.x * this.vw + Math.sin(clock * 0.8 + f.y * 20) * 12 + this.vw) % this.vw;
       ctx.beginPath();
       ctx.arc(x, y, f.s, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Snow cover (or frost): a white veil over the ground layer, with softer, brighter drifts in it. */
+  private drawWhite(ctx: Ctx, v: Box, k: number): void {
+    ctx.save();
+    ctx.fillStyle = `rgba(246,249,253,${0.74 * k})`;
+    ctx.fillRect(v.x0 - 20, v.y0 - 20, v.x1 - v.x0 + 40, v.y1 - v.y0 + 40);
+    if (k > 0.5) {
+      // Drifts, feathered so they read as deeper snow, not shapes.
+      const cell = 120;
+      const a = (k - 0.5) * 0.7;
+      for (let gy = Math.floor(v.y0 / cell) - 1; gy <= Math.floor(v.y1 / cell) + 1; gy++) {
+        for (let gx = Math.floor(v.x0 / cell) - 1; gx <= Math.floor(v.x1 / cell) + 1; gx++) {
+          if (hash2(gx, gy, 611) > 0.45) continue;
+          const x = gx * cell + hash2(gx, gy, 612) * cell;
+          const y = gy * cell + hash2(gx, gy, 613) * cell;
+          const r = 50 + hash2(gx, gy, 614) * 50;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, `rgba(255,255,255,${a})`);
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+      }
     }
     ctx.restore();
   }
@@ -895,7 +943,8 @@ export class WorldView {
     // Big soft cloud shadows drifting over the homestead: a few on a sunny day, more as it clouds over.
     const cover = this.decor.weather?.cloud ?? 0;
     const n = 4 + Math.round(cover * 4);
-    const a = 0.1 + cover * 0.06;
+    // Snow on the ground bounces the light back up: the shadows go faint.
+    const a = (0.1 + cover * 0.06) * (1 - (this.decor.weather?.cover ?? 0) * 0.6);
     for (let i = 0; i < n; i++) {
       const x = ((i * 900 + (i > 3 ? 450 : 0) + t * (14 + cover * 10)) % 3400) - 500;
       const y = 300 + (i % 4) * 720 + (i > 3 ? 360 : 0) + Math.sin(t * 0.05 + i) * 80;

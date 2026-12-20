@@ -15,7 +15,11 @@ export type SpeciesId =
   | 'vulture'
   | 'monarch'
   | 'heron'
-  | 'boxTurtle';
+  | 'boxTurtle'
+  | 'barnOwl'
+  | 'bobcat'
+  | 'paintedBunting'
+  | 'raccoon';
 
 export interface Species {
   id: SpeciesId;
@@ -99,6 +103,30 @@ export const SPECIES: Species[] = [
     fact: 'Can shut its shell up tight like a box. It stays tucked away in dry weather and comes out to wander after a rain.',
     where: 'Down the trail to the hidden clearing, but only after it rains.',
   },
+  {
+    id: 'barnOwl',
+    name: 'Barn Owl',
+    fact: 'Its heart-shaped face works like a satellite dish, steering sound to its ears. It can catch a mouse in total darkness by hearing alone.',
+    where: 'On the round pen fence after dark. Look for a pale face.',
+  },
+  {
+    id: 'bobcat',
+    name: 'Bobcat',
+    fact: 'About twice the size of a barn cat, with a short bobbed tail. Shy, and out mostly around dawn and dusk.',
+    where: 'Slipping along the edge of the creek woods at sunset. Not every day.',
+  },
+  {
+    id: 'paintedBunting',
+    name: 'Painted Bunting',
+    fact: 'The male is blue, red and green all at once. Old Texans call it the nonpareil: without equal. It spends the winter down in Mexico.',
+    where: 'Hopping in the brush by the creek on sunny spring and summer days.',
+  },
+  {
+    id: 'raccoon',
+    name: 'Raccoon',
+    fact: 'Dabbles its food in water before eating. Wet fingers feel things better, and a raccoon\'s fingers are its best sense.',
+    where: 'At the creek pools after dark, washing its supper.',
+  },
 ];
 
 export const SPECIES_COUNT = SPECIES.length;
@@ -106,3 +134,24 @@ export const SPECIES_COUNT = SPECIES.length;
 export function species(id: string): Species | undefined {
   return SPECIES.find((s) => s.id === id);
 }
+
+/** Footprints in the mud, there to find for a while after it rains: who came by while you were in. */
+export interface Tracks {
+  kind: 'raccoon' | 'deer' | 'turkey' | 'armadillo';
+  x: number;
+  y: number;
+  /** Which way they were heading. */
+  a: number;
+  name: string;
+  text: string;
+}
+
+export const TRACKS: Tracks[] = [
+  { kind: 'raccoon', x: 650, y: 2790, a: -0.4, name: 'Raccoon tracks', text: 'Like tiny hands, right down to the water. Somebody washed their supper here.' },
+  { kind: 'deer', x: 960, y: 2600, a: 0.3, name: 'Deer tracks', text: 'Two neat halves of a heart, pointing the way she went. A little one walked beside her.' },
+  { kind: 'turkey', x: 1236, y: 2736, a: -1.2, name: 'Turkey tracks', text: 'Three long toes, a whole parade of them. The turkeys came through single file.' },
+  { kind: 'armadillo', x: 560, y: 2320, a: 0.9, name: 'Armadillo tracks', text: 'Little pointy prints and a groove where the tail dragged. Then a hole. Then nothing.' },
+];
+
+/** How wet the ground has to be to hold a footprint. */
+export const TRACKS_WET = 0.35;
