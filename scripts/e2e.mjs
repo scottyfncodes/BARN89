@@ -151,6 +151,8 @@ async function portrait() {
   await page.waitForTimeout(600);
   check('explore enters the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
   check('homestead HUD visible', await visible(page, '#hub-hud'));
+  await page.waitForTimeout(600);
+  check('the bluebird has settled somewhere near the explorer', await b89(page, () => { const h = window.__b89.hub; const b = h.bluebird; return Math.hypot(b.x - h.player.x, b.y - h.player.y) < 320; }));
   const p0 = await b89(page, () => ({ x: window.__b89.hub.player.x, y: window.__b89.hub.player.y }));
   await drag(page, vw / 2, 520, 0, 70, 900);
   const p1 = await b89(page, () => ({ x: window.__b89.hub.player.x, y: window.__b89.hub.player.y }));
