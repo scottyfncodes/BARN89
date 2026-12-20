@@ -37,6 +37,8 @@ export class SideStage {
     /** Width of play, and the height that must stay in view above the ground. */
     readonly w: number,
     readonly h: number,
+    /** Screen pixels kept clear under the floor. A stage with nothing to tap down there can ask for less. */
+    private readonly ground = GROUND,
   ) {}
 
   resize(w: number, h: number, dpr: number, insetTop: number): void {
@@ -47,7 +49,7 @@ export class SideStage {
     if (this.canvas.height !== Math.round(h * this.dpr)) this.canvas.height = Math.round(h * this.dpr);
     const top = insetTop + 6;
     // Keep a strip of ground under everyone's feet: hints sit there, and so do thumbs.
-    const room = h - top - GROUND;
+    const room = h - top - this.ground;
     this.s = Math.min(w / this.w, room / this.h);
     this.ox = (w - this.w * this.s) / 2;
     this.floorY = top + this.h * this.s + (room - this.h * this.s) * 0.55;

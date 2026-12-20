@@ -23,6 +23,8 @@ export interface Cosmetics {
   dirtbike: boolean;
   /** Grandpa in his golf cart (when he's exploring). */
   golfcart: boolean;
+  /** Which of the kids have their bicycle out (when they're exploring). */
+  bikes: string[];
   /** Everyone wears their Hat Day hat around the homestead. */
   silly: boolean;
   /** Whoever has opened their Christmas present wears the bandana that was in it. */
@@ -89,7 +91,7 @@ export function freshSave(): SaveData {
     hunt: { found: [], done: false },
     barnPlan: null,
     sundays: 0,
-    cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false, silly: false, bandanas: true },
+    cosmetics: { hat: 'default', mower: 'red', ride: false, evening: false, holiday: false, scooter: false, truck: false, rider: false, dirtbike: false, golfcart: false, bikes: [], silly: false, bandanas: true },
     seen: [],
     names: {},
     wildlife: [],
@@ -146,7 +148,7 @@ export function normalize(raw: unknown): SaveData {
     hunt: { found: arr(r.hunt?.found).map((id) => (id === 'glasses' ? 'keys' : id)), done: !!r.hunt?.done },
     barnPlan: r.barnPlan === 'supper' || r.barnPlan === 'neighbors' || r.barnPlan === 'dance' ? r.barnPlan : null,
     sundays: typeof r.sundays === 'number' ? r.sundays : 0,
-    cosmetics: { ...base.cosmetics, ...(r.cosmetics && typeof r.cosmetics === 'object' ? r.cosmetics : {}) },
+    cosmetics: { ...base.cosmetics, ...(r.cosmetics && typeof r.cosmetics === 'object' ? r.cosmetics : {}), bikes: [...new Set(arr(r.cosmetics?.bikes))].filter((id) => FAMILY_IDS.includes(id)) },
     seen: arr(r.seen),
     names: cleanNames(r.names),
     wildlife: arr(r.wildlife),

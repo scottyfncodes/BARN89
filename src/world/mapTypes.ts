@@ -120,7 +120,9 @@ export type PropKind =
   | 'volleyNet'
   | 'homePlate'
   | 'ballBucket'
-  | 'cones';
+  | 'cones'
+  /** Cane poles on a forked stick, a tackle box and a bait can, on the bank of the fishing hole. */
+  | 'tackle';
 
 export interface PropDef {
   kind: PropKind;

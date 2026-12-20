@@ -8,7 +8,7 @@ import { C } from '../render/palette';
 import { drawPerson, paintPortrait, type PersonAction } from '../render/people';
 import { chimneyTop, type BuildingSprites, type TreeSprites } from '../render/sprites';
 import type { TerrainTiles } from '../render/terrain';
-import type { RideId } from '../content/rides';
+import { BIKES, type WheelsId } from '../content/rides';
 import { drawMotorcycle, drawMower, drawRide, RIDE_SEAT, type MowerPaint } from '../render/vehicles';
 import { WorldView, type Box } from '../render/worldView';
 import { MOTO_PARKED, MOTO_RIDERS, MOWER_PARKED, type MotoSeat, type Npc, type Sport } from './family';
@@ -32,7 +32,7 @@ export class HubView extends WorldView {
   hat: HatKind | undefined;
   mowerPaint: MowerPaint = 'red';
   /** What the explorer is riding (Natalie's scooter, Jay's truck, Megan's mower, Jason's bike). */
-  ride: RideId | null = null;
+  ride: WheelsId | null = null;
   /** Screen rect kept clear of the HUD for edge markers. */
   guideRect = { left: 0, top: 0, right: 0, bottom: 0 };
   /** Cats already petted (faint heart under them). */
@@ -199,11 +199,13 @@ export class HubView extends WorldView {
     // Airborne off a ramp.
     const air = riding ? h.airLift() : 0;
     const spin = p.walkPhase * 2;
+    const bike = BIKES[h.explorer];
+    const pedalling = riding === 'bike';
     const drawMe = (ctx: Ctx, ghost: boolean) => {
       // Seen through a tree or a roof, a ride shows as itself (a see-through rider would show through its body).
       if (ghost && riding) {
-        drawRide(ctx, riding, px, py - air, p.faceX, false, spin);
-        drawRide(ctx, riding, px, py - air, p.faceX, true, spin);
+        drawRide(ctx, riding, px, py - air, p.faceX, false, spin, bike);
+        drawRide(ctx, riding, px, py - air, p.faceX, true, spin, bike);
         return;
       }
       if (air > 0 && !ghost) {
@@ -213,7 +215,7 @@ export class HubView extends WorldView {
         ctx.fill();
       }
       // On a ride: aboard, hands on the bars (or the wheel), wheels turning.
-      if (riding && !ghost) drawRide(ctx, riding, px, py - air, p.faceX, false, spin);
+      if (riding && !ghost) drawRide(ctx, riding, px, py - air, p.faceX, false, spin, bike);
       if (lift > 0 && !ghost) {
         ctx.beginPath();
         ctx.ellipse(px, py - TRAMPOLINE.mat, 11 - (lift - TRAMPOLINE.mat) * 0.08, 3.5, 0, 0, Math.PI * 2);
@@ -233,7 +235,8 @@ export class HubView extends WorldView {
         y: riding ? py - air - RIDE_SEAT[riding] : py - lift,
         faceX: p.faceX,
         // Exploring as Grandpa: standing still is more of a suggestion.
-        speed01: riding ? 0 : h.explorer === 'grandpa' && sp < 5 && lift === 0 ? 0.14 : clamp(sp / p.maxSpeed, 0, 1),
+        // On a bicycle the legs keep turning; on anything else they stay put.
+        speed01: pedalling ? clamp(sp / p.maxSpeed, 0, 1) * 0.45 : riding ? 0 : h.explorer === 'grandpa' && sp < 5 && lift === 0 ? 0.14 : clamp(sp / p.maxSpeed, 0, 1),
         walkPhase: h.explorer === 'grandpa' && sp < 5 && !riding ? clock * 7 : p.walkPhase * 0.85,
         clock,
         action: p.throwT > 0 ? 'throw' : riding ? (air > 8 ? 'cheer' : 'point') : h.bigJumpT > 0 ? 'cheer' : 'none',
@@ -243,7 +246,7 @@ export class HubView extends WorldView {
         ghost: ghost || !!riding || lift > 0,
       });
       if (flip) ctx.restore();
-      if (riding && !ghost) drawRide(ctx, riding, px, py - air, p.faceX, true, spin);
+      if (riding && !ghost) drawRide(ctx, riding, px, py - air, p.faceX, true, spin, bike);
     };
     const m = h.mission;
 

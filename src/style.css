@@ -950,6 +950,20 @@ button {
   bottom: calc(var(--sab) + 120px);
 }
 
+/* Hop on, hop off: sits under the menu button, gold while riding. */
+#wheels-btn {
+  position: absolute;
+  top: calc(var(--sat) + 64px);
+  right: calc(var(--sar) + 10px);
+}
+#wheels-btn.on {
+  background: var(--gold);
+}
+#wheels-ico {
+  width: 36px;
+  height: 36px;
+}
+
 /* Context action button (pet, throw, carrot, chores) */
 .action.act {
   position: absolute;
@@ -1505,6 +1519,11 @@ body[data-scene='woodpile'] #hint {
   width: max-content;
   max-width: min(92vw, 420px);
   text-align: center;
+}
+
+/* Creek Fishing: no buttons on the right, so coaching can use the width of the bank. */
+body[data-scene='fishing'] #hint {
+  right: calc(var(--sar) + 12px);
 }
 
 /* Sunday at the Barn: a dialogue card at the bottom so the table stays in view. */

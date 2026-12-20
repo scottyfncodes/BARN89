@@ -1,5 +1,5 @@
 import { ACTIVITIES, type Activity } from '../content/activities';
-import { raceRivalFor, RIDES, type RideId } from '../content/rides';
+import { raceRivalFor, RIDES, type RideId, type WheelsId } from '../content/rides';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, type DogDef, type DonkeyDef, type FamilyId } from '../content/cast';
 import { angleDiff, dist, fromAngle, Rng, type Vec } from '../core/math';
 import { COATS } from '../games/kitten/levels';
@@ -257,7 +257,7 @@ export type HubEvent =
   | { type: 'skunk'; x: number; y: number }
   | { type: 'catChase'; dog: string; cat: string; x: number; y: number }
   | { type: 'boing'; big: boolean }
-  | { type: 'hop'; x: number; y: number; ride: RideId }
+  | { type: 'hop'; x: number; y: number; ride: WheelsId }
   | { type: 'splash'; x: number; y: number; big: boolean }
   | { type: 'flutter'; x: number; y: number }
   | { type: 'raceGate'; gate: number; x: number; y: number }
@@ -460,7 +460,7 @@ export class Homestead {
   /** At least one race on the Loop is open (someone's ride is unlocked). */
   raceOpen = false;
   /** What the explorer is riding right now, if anything (set by the app from the save and the race). */
-  ride: RideId | null = null;
+  ride: WheelsId | null = null;
   /** Seconds left airborne off a ramp. */
   airT = 0;
   /** Top speed off the paths (walking, or the ride's); paths are a little quicker. */

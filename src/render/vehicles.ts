@@ -1,5 +1,5 @@
 import type { PersonLook } from '../content/cast';
-import type { RideId } from '../content/rides';
+import { BIKES, type BikeDef, type WheelsId } from '../content/rides';
 import { C } from './palette';
 
 type Ctx = CanvasRenderingContext2D;
@@ -856,12 +856,147 @@ export function drawGolfCart(ctx: Ctx, x: number, y: number, faceX: number, fron
   ctx.restore();
 }
 
-/** How far up the rider sits (or stands) on each ride. */
-export const RIDE_SEAT: Record<RideId, number> = { scooter: 6, truck: 17, rider: 13, dirtbike: 9, golfcart: 13 };
+/** A thin spoked bicycle wheel. */
+function bikeWheel(ctx: Ctx, x: number, y: number, r: number, spin: number, tyre: string): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3.4;
+  ctx.stroke();
+  ctx.strokeStyle = tyre;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(59,42,32,0.55)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = spin + (i / 4) * Math.PI;
+    ctx.moveTo(x + Math.cos(a) * (r - 1.4), y + Math.sin(a) * (r - 1.4));
+    ctx.lineTo(x - Math.cos(a) * (r - 1.4), y - Math.sin(a) * (r - 1.4));
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+  ctx.fillStyle = '#c9ced4';
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+}
 
-/** Any of the family's rides, in two passes either side of the rider (see each ride). */
-export function drawRide(ctx: Ctx, id: RideId, x: number, y: number, faceX: number, front: boolean, spin: number): void {
-  if (id === 'scooter') drawScooter(ctx, x, y, faceX, front, spin);
+/**
+ * A kid's bicycle, side on, facing `faceX`. `front` draws only the handlebars (and the basket, on
+ * Natalie's); otherwise the wheels, frame, saddle and cranks, which go behind the rider's legs.
+ */
+export function drawBicycle(ctx: Ctx, x: number, y: number, faceX: number, front: boolean, spin: number, bike: BikeDef): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(faceX < 0 ? -1 : 1, 1);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Painted tube: an ink line with the frame colour laid over it.
+  const tube = (pts: [number, number][], w = 2) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = w + 1.6;
+    ctx.stroke();
+    ctx.strokeStyle = bike.frame;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  };
+  if (front) {
+    // Stem and bars, with grips.
+    tube([[12.5, -25], [13.5, -33]], 1.6);
+    ctx.beginPath();
+    ctx.moveTo(10, -34.5);
+    ctx.lineTo(16.5, -33.5);
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.strokeStyle = '#2b2a30';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    if (bike.basket) {
+      // A wicker basket hung off the bars.
+      ctx.beginPath();
+      ctx.moveTo(15.5, -36);
+      ctx.lineTo(25.5, -36);
+      ctx.lineTo(24, -27.5);
+      ctx.lineTo(17, -27.5);
+      ctx.closePath();
+      ctx.fillStyle = '#e6c88f';
+      ctx.fill();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(122,84,40,0.75)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(16.4, -33.2);
+      ctx.lineTo(24.9, -33.2);
+      ctx.moveTo(16.8, -30.4);
+      ctx.lineTo(24.4, -30.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+  ctx.beginPath();
+  ctx.ellipse(0.5, 1.5, 25, 3.8, 0, 0, Math.PI * 2);
+  ctx.fillStyle = C.shadow;
+  ctx.fill();
+  const R = 8.6;
+  bikeWheel(ctx, -15, -R, R, spin, bike.basket ? '#f1ebdd' : '#26262b');
+  bikeWheel(ctx, 16, -R, R, spin, bike.basket ? '#f1ebdd' : '#26262b');
+  // Rear triangle, seat tube, top and down tubes, fork.
+  tube([[-15, -R], [0, -R], [-5, -25], [-15, -R]]);
+  tube([[-5, -25], [12.5, -25], [0, -R]]);
+  tube([[12.5, -25], [16, -R]]);
+  // Saddle.
+  ctx.beginPath();
+  ctx.roundRect(-10.5, -29.5, 10, 3.6, 1.8);
+  ctx.fillStyle = '#3b2a20';
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Chainring and cranks, turning with the wheels.
+  ctx.beginPath();
+  ctx.arc(0, -R, 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = '#c9ced4';
+  ctx.fill();
+  ctx.stroke();
+  const ca = spin * 0.55;
+  ctx.beginPath();
+  ctx.moveTo(Math.cos(ca) * 5, -R + Math.sin(ca) * 5);
+  ctx.lineTo(-Math.cos(ca) * 5, -R - Math.sin(ca) * 5);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** How far up the rider sits (or stands) on each ride. */
+export const RIDE_SEAT: Record<WheelsId, number> = { scooter: 6, truck: 17, rider: 13, dirtbike: 9, golfcart: 13, bike: 9 };
+
+/** Roughly what each ride takes up, from the ground: width, and height. For fitting one on a button. */
+export const RIDE_BOX: Record<WheelsId, { w: number; h: number }> = {
+  scooter: { w: 46, h: 44 },
+  truck: { w: 74, h: 50 },
+  rider: { w: 60, h: 44 },
+  dirtbike: { w: 62, h: 44 },
+  golfcart: { w: 64, h: 92 },
+  bike: { w: 56, h: 40 },
+};
+
+/**
+ * Anything the family rides, in two passes either side of the rider (see each ride). A bicycle is
+ * painted as `bike` says.
+ */
+export function drawRide(ctx: Ctx, id: WheelsId, x: number, y: number, faceX: number, front: boolean, spin: number, bike?: BikeDef): void {
+  if (id === 'bike') drawBicycle(ctx, x, y, faceX, front, spin, bike ?? BIKES.jay!);
+  else if (id === 'scooter') drawScooter(ctx, x, y, faceX, front, spin);
   else if (id === 'truck') drawMonsterTruck(ctx, x, y, faceX, front, spin);
   else if (id === 'rider') drawRidingMower(ctx, x, y, faceX, front, spin);
   else if (id === 'golfcart') drawGolfCart(ctx, x, y, faceX, front, spin);

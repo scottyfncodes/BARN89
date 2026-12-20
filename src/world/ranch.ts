@@ -21,6 +21,9 @@ import { pruneTrees } from './solids';
 export const WORLD_W = 2400;
 export const WORLD_H = 3080;
 
+/** The one hole on the creek that holds water all year, down in the woods past the creek shed. */
+export const FISHING_HOLE = { x: 470, y: 2652, rx: 150, ry: 86 };
+
 /** The property fence along Buffalo Gap Rd; everything east of it is off-limits. */
 export const EAST_FENCE = 2020;
 export const ARENA = { x: 1420, y: 1440, w: EAST_FENCE - 1420, h: 600 };
@@ -209,6 +212,8 @@ function props(): PropDef[] {
     { kind: 'pricklyPear', x: 300, y: 2236, w: 16, solid: true },
     { kind: 'pricklyPear', x: 362, y: 2266, w: 13, solid: true },
     { kind: 'pricklyPear', x: 210, y: 690, w: 14, solid: true },
+    // Poles and a tackle box left on the bank of the fishing hole.
+    { kind: 'tackle', x: FISHING_HOLE.x + 44, y: FISHING_HOLE.y - FISHING_HOLE.ry - 26, solid: true },
     // A fire ant mound beside the footpath. Everyone finds it eventually.
     { kind: 'antMound', x: 1150, y: 1384, w: 20 },
   ];
@@ -332,6 +337,8 @@ export function createRanchMap(): RanchMap {
       // circuit, down the arena fence to the barns and across behind the main house.
       { kind: 'dirt', width: 40, points: [[1330, 1650], [1360, 1900], [1380, 2150], [1380, 2262]] },
       { kind: 'dirt', width: 40, points: [[312, 1062], [470, 1060], [640, 1065], [820, 1075], [1000, 1106]] },
+      // The worn trail from the red dirt by the creek shed down to the fishing hole.
+      { kind: 'footpath', width: 22, points: [[578, 2168], [556, 2290], [506, 2400], [474, 2512]] },
       // Path round the corral and behind the barns.
       { kind: 'footpath', width: 28, points: [[1190, 2300], [1150, 2520], [1250, 2700], [1500, 2800], [1700, 2860]] },
     ],
@@ -349,6 +356,7 @@ export function createRanchMap(): RanchMap {
       { kind: 'clay', shape: { type: 'ellipse', x: 620, y: 1990, rx: 300, ry: 190 } },
       { kind: 'clay', shape: { type: 'ellipse', x: 330, y: 2250, rx: 170, ry: 90 } },
       { kind: 'clay', shape: { type: 'ellipse', x: 880, y: 2420, rx: 120, ry: 70 } },
+      { kind: 'water', shape: { type: 'ellipse', ...FISHING_HOLE } },
       { kind: 'dirt', shape: { type: 'rect', x: 1430, y: 2240, w: 520, h: 80, r: 30 } },
       { kind: 'dirt', shape: { type: 'ellipse', x: ROUND_PEN.x, y: ROUND_PEN.y, rx: ROUND_PEN.r - 4, ry: ROUND_PEN.r - 4 } },
       { kind: 'dirt', shape: { type: 'ellipse', x: CHICKEN_RUN.x, y: CHICKEN_RUN.y, rx: CHICKEN_RUN.r - 3, ry: CHICKEN_RUN.r - 3 } },

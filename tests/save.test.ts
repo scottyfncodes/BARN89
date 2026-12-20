@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_CHALLENGES, isUnlocked, MAX_STARS, REWARDS, rewardUnlocked, totalStars, unlockedRewards } from '../src/content/activities';
+import { ALL_CHALLENGES, isUnlocked, MAX_STARS, nextWheels, REWARDS, rewardUnlocked, rideUnlocked, setWheels, totalStars, unlockedRewards, wheelsFor, wheelsOn } from '../src/content/activities';
 import { cleanName, NAMEABLE, NAMED_BY_FAMILY, nameFor } from '../src/content/names';
 import { freshSave, normalize, SaveStore, type Storage } from '../src/core/save';
 
@@ -140,8 +140,8 @@ describe('progression', () => {
     const s = freshSave();
     for (const c of ALL_CHALLENGES) s.stars[c.id] = 3;
     expect(totalStars(s)).toBe(MAX_STARS);
-    // Every star reward, plus all four rides (they come with stars in their owners' games).
-    expect(unlockedRewards(s).size).toBe(REWARDS.filter((r) => r.stars !== undefined || r.how === 'ride').length);
+    // Every star reward, plus every ride (earned in their owners' games, or theirs from the start) and the kids' bicycles.
+    expect(unlockedRewards(s).size).toBe(REWARDS.filter((r) => r.stars !== undefined || r.how === 'ride' || r.how === 'bike').length);
   });
 
   it('gives secret rewards for petting every cat and finishing the hunt', () => {
@@ -175,7 +175,9 @@ describe('progression', () => {
 describe('rides and races', () => {
   it('each race opens up along with its ride', () => {
     const s = freshSave();
-    for (const id of ['race-1', 'race-2', 'race-3', 'race-4', 'race-5']) expect(isUnlocked(s, id)).toBe(false);
+    for (const id of ['race-1', 'race-2', 'race-3', 'race-4']) expect(isUnlocked(s, id)).toBe(false);
+    // Grandpa's golf cart is his from the start, so its race is open from the start too.
+    expect(isUnlocked(s, 'race-5')).toBe(true);
     s.stars['kitten-1'] = 3;
     expect(isUnlocked(s, 'race-1')).toBe(true);
     expect(isUnlocked(s, 'race-2')).toBe(false);
@@ -191,15 +193,69 @@ describe('rides and races', () => {
     // Jason's dirt bike: three stars in Woodpile.
     s.stars['woodpile-1'] = 3;
     expect(isUnlocked(s, 'race-4')).toBe(true);
-    // Grandpa's golf cart: three stars in Putt-Putt.
-    expect(isUnlocked(s, 'race-5')).toBe(false);
-    s.stars['putt-1'] = 3;
-    expect(isUnlocked(s, 'race-5')).toBe(true);
     for (const id of ['truck', 'rider', 'dirtbike', 'golfcart']) expect(rewardUnlocked(s, REWARDS.find((r) => r.id === id)!), id).toBe(true);
   });
 
   it("carries an old hunt's reading glasses over to Grandpa's truck keys", () => {
     expect(normalize({ hunt: { found: ['glasses', 'watch'], done: false } }).hunt.found).toEqual(['keys', 'watch']);
+  });
+
+  it("Grandpa's golf cart and the kids' bicycles are theirs from the start", () => {
+    const s = freshSave();
+    for (const id of ['golfcart', 'bike-natalie', 'bike-jay']) expect(rewardUnlocked(s, REWARDS.find((r) => r.id === id)!), id).toBe(true);
+    expect(rideUnlocked(s, 'golfcart')).toBe(true);
+    expect(rideUnlocked(s, 'scooter')).toBe(false);
+    expect(wheelsFor(s, 'grandpa')).toEqual(['golfcart']);
+    expect(wheelsFor(s, 'natalie')).toEqual(['bike']);
+    expect(wheelsFor(s, 'jay')).toEqual(['bike']);
+    // The grown-ups have nothing to ride until they earn it.
+    expect(wheelsFor(s, 'megan')).toEqual([]);
+    expect(wheelsFor(s, 'jason')).toEqual([]);
+    s.stars['kitten-1'] = 3;
+    expect(wheelsFor(s, 'natalie')).toEqual(['bike', 'scooter']);
+  });
+
+  it('one set of wheels at a time, and the button goes round them and back to walking', () => {
+    const s = freshSave();
+    s.stars['kitten-1'] = 3;
+    expect(wheelsOn(s, 'natalie')).toBeNull();
+    const seen: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      setWheels(s, 'natalie', nextWheels(s, 'natalie'));
+      seen.push(wheelsOn(s, 'natalie'));
+      expect(Number(s.cosmetics.scooter) + Number(s.cosmetics.bikes.includes('natalie'))).toBeLessThanOrEqual(1);
+    }
+    expect(seen).toEqual(['bike', 'scooter', null, 'bike']);
+    // Her brother's bicycle is his own business.
+    setWheels(s, 'jay', 'bike');
+    expect(wheelsOn(s, 'jay')).toBe('bike');
+    expect(wheelsOn(s, 'natalie')).toBe('bike');
+    setWheels(s, 'natalie', 'scooter');
+    expect(s.cosmetics.bikes).toEqual(['jay']);
+    setWheels(s, 'natalie', 'bike');
+    expect(s.cosmetics.scooter).toBe(false);
+    expect(s.cosmetics.bikes.sort()).toEqual(['jay', 'natalie']);
+    setWheels(s, 'jay', null);
+    expect(s.cosmetics.bikes).toEqual(['natalie']);
+    // Nobody rides what they have not got.
+    setWheels(s, 'megan', 'bike');
+    expect(wheelsOn(s, 'megan')).toBeNull();
+    expect(nextWheels(s, 'megan')).toBeNull();
+  });
+
+  it('a ride left on in a save that has not earned it stays in the shed', () => {
+    const s = normalize({ cosmetics: { truck: true, bikes: ['jay'] } });
+    expect(wheelsOn(s, 'jay')).toBe('bike');
+    const t = normalize({ cosmetics: { truck: true } });
+    expect(wheelsOn(t, 'jay')).toBeNull();
+  });
+
+  it('keeps only real family in the saved bicycles', () => {
+    expect(freshSave().cosmetics.bikes).toEqual([]);
+    expect(normalize({ cosmetics: { bikes: ['jay', 'jay', 'stranger', 7, 'natalie'] } }).cosmetics.bikes).toEqual(['jay', 'natalie']);
+    expect(normalize({ cosmetics: { bikes: 'jay' } }).cosmetics.bikes).toEqual([]);
+    // Saves from before bicycles just have none out.
+    expect(normalize({ cosmetics: { scooter: true } }).cosmetics.bikes).toEqual([]);
   });
 
   it('old saves pick up the new ride switches, off', () => {
