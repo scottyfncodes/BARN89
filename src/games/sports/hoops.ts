@@ -17,8 +17,8 @@ export interface HoopsRound {
 }
 
 export const HOOPS_ROUNDS: HoopsRound[] = [
-  { id: 'hoops-1', name: 'Around the Barn', mode: 'spots', ballsPerSpot: 2, seconds: 0, stars: [3, 5, 7] },
-  { id: 'hoops-2', name: 'Beat the Buzzer', mode: 'clock', ballsPerSpot: 0, seconds: 60, stars: [8, 14, 20] },
+  { id: 'hoops-1', name: 'Around the Barn', mode: 'spots', ballsPerSpot: 2, seconds: 0, stars: [5, 7, 9] },
+  { id: 'hoops-2', name: 'Beat the Buzzer', mode: 'clock', ballsPerSpot: 0, seconds: 60, stars: [14, 22, 32] },
 ];
 
 export const COURT_W = 400;

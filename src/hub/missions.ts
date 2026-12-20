@@ -24,7 +24,7 @@ export const ROUNDS_TASKS: RoundsTask[] = [
 ];
 
 /** Seconds for 3 and 2 stars. */
-export const ROUNDS_STAR_TIMES: [number, number] = [70, 105];
+export const ROUNDS_STAR_TIMES: [number, number] = [36, 50];
 
 export interface HuntItem {
   id: string;
@@ -170,7 +170,7 @@ export const BARREL_LOOP_R = 150;
 export const BARREL_KNOCK_R = 42;
 export const BARREL_PENALTY = 5;
 /** Seconds (penalties included) for 3 and 2 stars. */
-export const BARREL_STAR_TIMES: [number, number] = [14, 21];
+export const BARREL_STAR_TIMES: [number, number] = [11, 15];
 
 /* --- Hide and Seek (all over the homestead) ------------------------------------------------ */
 
@@ -180,9 +180,9 @@ export const SEEK_ROUNDS = 3;
 /** How close you have to get to find them. */
 export const SEEK_FIND_R = 58;
 /** Seconds added to the total for each time you ask Axle to sniff them out. */
-export const SNIFF_COST = 15;
+export const SNIFF_COST = 20;
 /** Total seconds (sniffs included) for 3 and 2 stars. */
-export const SEEK_STAR_TIMES: [number, number] = [80, 140];
+export const SEEK_STAR_TIMES: [number, number] = [60, 100];
 
 export interface HideSpot {
   id: string;

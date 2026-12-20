@@ -22,8 +22,8 @@ export interface BattingRound {
 }
 
 export const BATTING_ROUNDS: BattingRound[] = [
-  { id: 'batting-1', name: 'Ten Pitches', pitches: 10, mix: [0.4, 0.4], pace: 1, derby: false, stars: [5, 10, 16], seed: 7 },
-  { id: 'batting-2', name: 'Over the Fence', pitches: 12, mix: [0.5, 0.35], pace: 0.9, derby: true, stars: [2, 4, 6], seed: 19 },
+  { id: 'batting-1', name: 'Ten Pitches', pitches: 10, mix: [0.4, 0.4], pace: 1, derby: false, stars: [10, 24, 32], seed: 7 },
+  { id: 'batting-2', name: 'Over the Fence', pitches: 12, mix: [0.5, 0.35], pace: 0.9, derby: true, stars: [3, 6, 9], seed: 19 },
 ];
 
 /** Seconds from the pitcher's hand to the plate. */
@@ -31,7 +31,7 @@ export const TRAVEL: Record<PitchKind, number> = { fast: 0.62, change: 0.95, lob
 /** Seconds from the tap to the bat reaching the plate. */
 export const SWING_T = 0.12;
 /** How far off (seconds, either way) still earns each result. */
-export const WINDOWS = { homer: 0.04, triple: 0.065, double: 0.09, single: 0.125, foul: 0.19 };
+export const WINDOWS = { homer: 0.035, triple: 0.055, double: 0.078, single: 0.105, foul: 0.16 };
 
 export type Grade = 'homer' | 'triple' | 'double' | 'single' | 'foul' | 'miss' | 'take';
 

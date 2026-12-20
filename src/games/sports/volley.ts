@@ -18,12 +18,17 @@ export interface VolleyRound {
   oppFlight: [number, number];
   /** Chance the other side gets to the ball and shanks it anyway, so a steady rally is winnable too. */
   oppSlip: number;
+  /** How often the other side aims for the sand you are not standing on, rather than anywhere. */
+  oppAim: number;
+  /** A ball sent straight to them is one they can jump for and hit hard: how often they do, and how fast it comes. */
+  oppSpike: number;
+  spikeFlight: [number, number];
   seed: number;
 }
 
 export const VOLLEY_ROUNDS: VolleyRound[] = [
-  { id: 'volley-1', name: 'First to Five', to: 5, oppSpeed: 82, oppReact: 0.3, oppFlight: [1.1, 1.4], oppSlip: 0.14, seed: 11 },
-  { id: 'volley-2', name: 'First to Seven', to: 7, oppSpeed: 104, oppReact: 0.22, oppFlight: [0.92, 1.2], oppSlip: 0.07, seed: 23 },
+  { id: 'volley-1', name: 'First to Five', to: 5, oppSpeed: 96, oppReact: 0.26, oppFlight: [0.98, 1.25], oppSlip: 0.09, oppAim: 0.55, oppSpike: 0.5, spikeFlight: [0.8, 0.92], seed: 11 },
+  { id: 'volley-2', name: 'First to Seven', to: 7, oppSpeed: 118, oppReact: 0.18, oppFlight: [0.84, 1.05], oppSlip: 0.04, oppAim: 0.85, oppSpike: 0.9, spikeFlight: [0.64, 0.76], seed: 23 },
 ];
 
 export const HALF = 200;
@@ -31,17 +36,20 @@ export const NET_H = 64;
 export const BALL_R = 8;
 /** Ball height when it reaches a player's arms. */
 export const HIT_Y = 48;
-export const REACH = 30;
+export const REACH = 28;
 const OPP_REACH = 22;
-export const PLAYER_SPEED = 200;
+export const PLAYER_SPEED = 135;
 const HOME = 110;
+/** A ball that lands within this of where they already stand can be spiked, from this high. */
+const SPIKE_R = 30;
+const SPIKE_Y = 86;
 const G = 430;
 
 export type Side = 'you' | 'them';
 
 export type VolleyEvent =
   | { type: 'serve'; by: Side }
-  | { type: 'hit'; by: Side; clean: boolean }
+  | { type: 'hit'; by: Side; clean: boolean; hard?: boolean }
   | { type: 'point'; to: Side; why: 'sand' | 'out'; rally: number }
   | { type: 'done'; won: boolean };
 
@@ -68,6 +76,8 @@ export class VolleyGame {
   private t = 0;
   private oppWait = 0;
   private oppTarget = HOME;
+  /** How far they had to go for the ball now on its way to them. */
+  private oppRan = 0;
   private rng: Rng;
   private events: VolleyEvent[] = [];
 
@@ -183,8 +193,15 @@ export class VolleyGame {
       this.launch(lerp(38, 188, (o + 1) / 2), lerp(1.3, 0.92, Math.abs(o)));
       this.events.push({ type: 'hit', by: 'you', clean: Math.abs(o) < 0.35 });
     } else {
-      this.launch(-this.rng.range(40, 186), this.rng.range(this.round.oppFlight[0], this.round.oppFlight[1]));
-      this.events.push({ type: 'hit', by: 'them', clean: true });
+      // They look for open sand: deep if you have crept up to the net, short if you are hanging back.
+      const r = this.round;
+      const away = this.rng.next() < r.oppAim;
+      const tx = !away ? this.rng.range(40, 186) : this.you.x > -HOME ? this.rng.range(160, 188) : this.rng.range(36, 62);
+      // A ball that came straight to them, they jump for and hit hard.
+      const hard = this.oppRan < SPIKE_R && this.rng.next() < r.oppSpike;
+      if (hard) b.y = SPIKE_Y;
+      this.launch(-tx, hard ? this.rng.range(r.spikeFlight[0], r.spikeFlight[1]) : this.rng.range(r.oppFlight[0], r.oppFlight[1]));
+      this.events.push({ type: 'hit', by: 'them', clean: true, hard });
     }
   }
 
@@ -206,6 +223,7 @@ export class VolleyGame {
     if (this.landingX > 0) {
       this.oppWait = this.round.oppReact;
       this.oppTarget = clamp(this.landingX + this.rng.range(-10, 10), 14, HALF - 8);
+      this.oppRan = Math.abs(this.oppTarget - this.them.x);
     } else {
       this.oppWait = 0;
       this.oppTarget = HOME;
@@ -232,7 +250,7 @@ export class VolleyGame {
     const { you, them } = this.score;
     const won = you > them;
     const to = this.round.to;
-    const stars = !won ? 0 : them <= to - 4 ? 3 : them <= to - 2 ? 2 : 1;
+    const stars = !won ? 0 : them <= to - 5 ? 3 : them <= to - 3 ? 2 : 1;
     this.result = {
       stars,
       won,

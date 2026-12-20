@@ -179,11 +179,20 @@ describe('Arena Volleyball', () => {
     expect(HALF).toBeGreaterThan(188);
   });
 
+  it('hits back hard a ball sent straight to them, and has to run for one that is placed', () => {
+    const hard = (ev: VolleyEvent[]) => ev.filter((e) => e.type === 'hit' && e.by === 'them' && e.hard).length;
+    const theirs = (ev: VolleyEvent[]) => ev.filter((e) => e.type === 'hit' && e.by === 'them').length;
+    const steady = play(1, (v) => v.landingX).events;
+    const placed = play(1, (v, n) => v.landingX + (n % 2 ? 0.6 : -0.6) * REACH).events;
+    expect(hard(steady) / theirs(steady)).toBeGreaterThan(0.6);
+    expect(hard(placed) / Math.max(1, theirs(placed))).toBeLessThan((hard(steady) / theirs(steady)) * 0.75);
+  });
+
   it('gives more stars the fewer points you give away', () => {
     const { g } = play(0, (v) => v.landingX);
     const { you, them } = g.score;
     expect(you).toBe(5);
-    expect(g.result!.stars).toBe(them <= 1 ? 3 : them <= 3 ? 2 : 1);
+    expect(g.result!.stars).toBe(them <= 0 ? 3 : them <= 2 ? 2 : 1);
   });
 });
 
@@ -203,9 +212,9 @@ describe('Batting Practice', () => {
     expect(gradeSwing(0)).toBe('homer');
     expect(gradeSwing(-WINDOWS.homer + 0.001)).toBe('homer');
     expect(gradeSwing(0.05)).toBe('triple');
-    expect(gradeSwing(-0.08)).toBe('double');
-    expect(gradeSwing(0.11)).toBe('single');
-    expect(gradeSwing(-0.16)).toBe('foul');
+    expect(gradeSwing(-0.07)).toBe('double');
+    expect(gradeSwing(0.1)).toBe('single');
+    expect(gradeSwing(-0.15)).toBe('foul');
     expect(gradeSwing(0.3)).toBe('miss');
   });
 
@@ -220,7 +229,8 @@ describe('Batting Practice', () => {
     const g = bat(0, 0.1);
     expect(g.hits).toBe(10);
     expect(g.homers).toBe(0);
-    expect(g.result!.stars).toBe(2);
+    // Ten singles: on base every time, which is one star and no more.
+    expect(g.result!.stars).toBe(1);
   });
 
   it('never swinging is ten strikes and no stars', () => {

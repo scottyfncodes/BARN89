@@ -47,7 +47,7 @@ export const LEVEL_ONE: LevelDef = {
   required: 6,
   startTreats: 4,
   player: { x: 1080, y: 2160 },
-  starTimes: [360, 600],
+  starTimes: [300, 450],
   kittens: [
     { id: 'biscuit', name: 'Biscuit', personality: 'hungry', coat: COATS.orangeTabby, x: 1110, y: 2460, seed: 11 },
     { id: 'pepper', name: 'Pepper', personality: 'shy', coat: COATS.tuxedo, x: 1280, y: 1370, seed: 23 },
@@ -67,7 +67,7 @@ export const LEVEL_TWO: LevelDef = {
   subtitle: 'All eight barn cats, and only two treats.',
   required: 8,
   startTreats: 2,
-  starTimes: [480, 780],
+  starTimes: [420, 600],
 };
 
 export const LEVELS: LevelDef[] = [LEVEL_ONE, LEVEL_TWO];

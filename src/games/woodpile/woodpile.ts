@@ -30,9 +30,9 @@ export interface WoodRound {
 }
 
 export const WOOD_ROUNDS: WoodRound[] = [
-  { id: 'woodpile-1', name: 'Morning Pile', goal: 18, timeLimit: 150, meter: 0.6, slide: 150, knotty: 0, big: 0, punky: 0, seed: 11 },
-  { id: 'woodpile-2', name: 'Knotty Oak', goal: 22, timeLimit: 165, meter: 0.78, slide: 190, knotty: 0.5, big: 0.3, punky: 0.18, seed: 23 },
-  { id: 'woodpile-3', name: 'Before the Freeze', goal: 26, timeLimit: 175, meter: 0.95, slide: 235, knotty: 0.6, big: 0.45, punky: 0.22, seed: 37 },
+  { id: 'woodpile-1', name: 'Morning Pile', goal: 18, timeLimit: 95, meter: 0.68, slide: 170, knotty: 0, big: 0, punky: 0, seed: 11 },
+  { id: 'woodpile-2', name: 'Knotty Oak', goal: 22, timeLimit: 105, meter: 0.88, slide: 215, knotty: 0.5, big: 0.3, punky: 0.18, seed: 23 },
+  { id: 'woodpile-3', name: 'Before the Freeze', goal: 26, timeLimit: 115, meter: 1.06, slide: 265, knotty: 0.6, big: 0.45, punky: 0.22, seed: 37 },
 ];
 
 export interface Piece {
@@ -442,7 +442,7 @@ export class WoodGame {
 
   private finish(ok: boolean): void {
     const quality = this.maxPts > 0 ? Math.max(0, (this.chopPts + this.stackPts) / this.maxPts) : 0;
-    const stars = ok ? (quality >= 0.72 ? 3 : quality >= 0.45 ? 2 : 1) : 0;
+    const stars = ok ? (quality >= 0.86 ? 3 : quality >= 0.62 ? 2 : 1) : 0;
     const timeBonus = ok ? Math.round(this.timeLeft * 5) : 0;
     this.bonusPts += timeBonus;
     this.result = {
