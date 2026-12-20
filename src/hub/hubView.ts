@@ -16,7 +16,8 @@ import { AIR_TIME, BIG_JUMP, DAD_TRUCK, TRAMPOLINE, type HubEvent, type Homestea
 import type { Critter } from './critters';
 import { BARREL_LOOP_R, BARREL_START, BARRELS, HAT_LAWN, HUNT_ITEMS, ORNAMENTS, PORCH_TREE, PUDDLES, RACE_COURSE, RACE_GATE_R, RACE_GATES, RACE_START, RAMPS, ROUNDS_TASKS, type OrnamentDef } from './missions';
 import { MOCK_SONGS, VULTURE_ALT } from './wildlife';
-import { drawVultureShadow, drawWild } from '../render/wildlife';
+import { SETTLE } from './bluebird';
+import { drawBluebird, drawVultureShadow, drawWild } from '../render/wildlife';
 import { SILLY_HATS } from '../content/hatday';
 import { species } from '../content/wildlife';
 
@@ -634,6 +635,18 @@ export class HubView extends WorldView {
           items.push({
             y: w.sp === 'monarch' ? y + 30 : y,
             draw: () => drawWild(ctx, w.sp, { x, y, z: w.z, faceX: w.faceX, run, walk, act: w.act > 0 ? w.act / actT : 0, phase: w.phase, clock, tint: w.tint, alpha: fade }),
+          });
+        }
+        // The bluebird, wherever it has settled. It draws just in front of whatever it is sitting on.
+        const bb = h.bluebird;
+        if (inBox({ x: bb.x, y: bb.y - bb.z }, v, 40)) {
+          const x = lerp(bb.px, bb.x, alpha);
+          const y = lerp(bb.py, bb.y, alpha);
+          const z = lerp(bb.pz, bb.z, alpha);
+          const flying = bb.state === 'flying';
+          items.push({
+            y: y + 1.5,
+            draw: () => drawBluebird(ctx, { x, y, z, faceX: bb.faceX, flying, grounded: !flying && bb.z === 0, settle: bb.act / SETTLE, clock }),
           });
         }
         const tw = h.tumbleweed;

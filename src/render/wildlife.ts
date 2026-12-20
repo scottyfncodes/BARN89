@@ -586,6 +586,108 @@ function mockingbird(ctx: Ctx, p: WildPose): void {
   eye(ctx, 4.2, hy - 0.5, 0.6);
 }
 
+/**
+ * The bluebird: small and round, blue above, a warm rust breast and a white belly. Perched it
+ * sits upright and looks about; flying it is a quick flutter. `settle` is 0..1 of a small move
+ * (wings settling after it lands, a flick of the tail).
+ */
+export function drawBluebird(ctx: Ctx, p: { x: number; y: number; z: number; faceX: number; flying: boolean; grounded: boolean; settle: number; clock: number }): void {
+  const BLUE = '#3b76d6';
+  const DEEP = '#2a57b0';
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (p.flying || p.grounded) shadow(ctx, p.x, p.y, p.flying ? 3 : 3.6, 1.2, p.flying ? 0.1 : 0.16);
+  ctx.translate(p.x, p.y - p.z);
+  ctx.scale(p.faceX, 1);
+  if (p.flying) {
+    // Level, tail streaming, wings a blur of up and down.
+    const w = Math.sin(p.clock * 34);
+    ctx.beginPath();
+    ctx.moveTo(-3, -3.4);
+    ctx.lineTo(-8, -3.8);
+    ctx.lineTo(-7.6, -2.2);
+    ctx.lineTo(-2.6, -2);
+    fs(ctx, DEEP, 0.7);
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 4.2, 2.5, 0, 0, Math.PI * 2);
+    fs(ctx, BLUE, 0.9);
+    ctx.beginPath();
+    ctx.ellipse(0.9, -2.1, 2.8, 1.3, 0, 0, Math.PI);
+    ctx.fillStyle = '#d97a45';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-1.6, -4);
+    ctx.lineTo(-3.4, -4 - w * 6.5);
+    ctx.lineTo(1.8, -4.2);
+    ctx.closePath();
+    fs(ctx, DEEP, 0.7);
+    ctx.beginPath();
+    ctx.arc(3.8, -3.8, 2, 0, Math.PI * 2);
+    fs(ctx, BLUE, 0.9);
+    ctx.beginPath();
+    ctx.moveTo(5.5, -4.1);
+    ctx.lineTo(7.2, -3.7);
+    ctx.lineTo(5.5, -3.2);
+    ctx.fillStyle = C.ink;
+    ctx.fill();
+    eye(ctx, 4.4, -4.2, 0.55);
+    ctx.restore();
+    return;
+  }
+  // Legs.
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(-0.6, -1.6);
+  ctx.lineTo(-0.6, 0);
+  ctx.moveTo(1, -1.6);
+  ctx.lineTo(1, 0);
+  ctx.stroke();
+  // Tail: down behind it, flicked up for a moment now and then.
+  const flick = p.settle > 0 ? Math.sin(Math.PI * p.settle) : 0;
+  ctx.beginPath();
+  ctx.moveTo(-2.6, -3.6);
+  ctx.lineTo(-7, -1.2 - flick * 3.4);
+  ctx.lineTo(-6, 0.2 - flick * 3.2);
+  ctx.lineTo(-1.8, -2);
+  fs(ctx, DEEP, 0.7);
+  // Body, breast and belly.
+  ctx.beginPath();
+  ctx.ellipse(0, -4.2, 3.9, 3.2, -0.3, 0, Math.PI * 2);
+  fs(ctx, BLUE, 0.9);
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, -4.2, 3.9, 3.2, -0.3, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.ellipse(2.2, -3.4, 3.2, 3, -0.3, 0, Math.PI * 2);
+  ctx.fillStyle = '#d97a45';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(1.2, -1.2, 3, 1.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#f5f1e8';
+  ctx.fill();
+  ctx.restore();
+  // Wing, lifted a little as it settles.
+  ctx.beginPath();
+  ctx.ellipse(-1.3, -4.6 - flick * 0.8, 2.9, 1.7, -0.45 - flick * 0.5, 0, Math.PI * 2);
+  fs(ctx, DEEP, 0.7);
+  // Head, with a small turn of it every so often.
+  const tilt = Math.sin(p.clock * 0.9) > 0.86 ? 0.5 : 0;
+  ctx.beginPath();
+  ctx.arc(2.6, -7.4 + tilt, 2.3, 0, Math.PI * 2);
+  fs(ctx, BLUE, 0.9);
+  ctx.beginPath();
+  ctx.moveTo(4.5, -7.7 + tilt);
+  ctx.lineTo(6.3, -7.2 + tilt);
+  ctx.lineTo(4.5, -6.7 + tilt);
+  ctx.fillStyle = C.ink;
+  ctx.fill();
+  eye(ctx, 3.3, -7.8 + tilt, 0.6);
+  ctx.restore();
+}
+
 /** Way up: a dark V of wings with pale flight feathers and a small red head. */
 function vulture(ctx: Ctx, p: WildPose): void {
   const tilt = Math.sin(p.clock * 0.9 + p.tint) * 0.12;

@@ -39,6 +39,7 @@ import {
   type HideSpot,
 } from './missions';
 import { canSpot, createWildlife, MOCK_SONGS, updateWildlife, type Wild } from './wildlife';
+import { createBluebird, perchesFor, updateBluebird, type Bluebird, type Perch } from './bluebird';
 import type { SpeciesId } from '../content/wildlife';
 
 /* ---------------------------------------------------------------------------------------- */
@@ -471,6 +472,11 @@ export class Homestead {
   /** The Big Country wildlife (see wildlife.ts), and which species are already in the field guide. */
   wild: Wild[] = createWildlife();
   wildSeen: Set<string>;
+  /** The little bluebird that keeps the explorer company (see bluebird.ts). */
+  readonly perches: Perch[];
+  bluebird: Bluebird;
+  /** Its own dice, so it never changes how anything else on the homestead falls out. */
+  private birdLife = new Rng(2024);
   /** Every member of the family has been beaten at their own game: Hat Day is on (set by the app). */
   hatDayOpen = false;
   /** The explorer's own Christmas present is under the porch tree, still wrapped. */
@@ -539,6 +545,8 @@ export class Homestead {
     this.player = createPlayer(start.x, start.y);
     this.player.maxSpeed = 260;
     this.placeNpcs();
+    this.perches = perchesFor(this.map);
+    this.bluebird = createBluebird(this.perches, this.player, this.birdLife);
     this.dogs = DOGS.map((def, i) => ({
       def,
       x: start.x - 50 - i * 30,
@@ -882,6 +890,7 @@ export class Homestead {
     const scared = updateCritters(this.critters, [p, ...this.dogs], dt, this.life);
     if (scared && this.critters.some((c) => c.kind === 'bird' && c.state === 'flee' && dist(c, p) < 200)) this.emit({ type: 'flutter', x: p.x, y: p.y });
     this.updateWild(dt);
+    updateBluebird(this.bluebird, this.perches, p, this.explorer === 'grandpa' ? null : this.npcs.find((n) => n.who === 'grandpa') ?? null, dt, this.birdLife);
     this.updateTumbleweed(dt);
     this.updateAnts(dt);
     this.updateSnake(dt);
