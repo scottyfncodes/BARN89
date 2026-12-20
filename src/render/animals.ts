@@ -50,6 +50,8 @@ export interface DogLook {
   ghost?: boolean;
   /** Hat Day: Annie's party hat, Axle's tiny top hat. */
   hat?: 'party' | 'topper';
+  /** A hot summer afternoon: tongue out, panting. */
+  pant?: boolean;
 }
 
 function drawDogRight(ctx: Ctx, d: DogDef, s: DogLook): void {
@@ -251,6 +253,11 @@ function drawDogRight(ctx: Ctx, d: DogDef, s: DogLook): void {
   if (s.ball) {
     ellipse(ctx, hx + 10, hy + 5, 3.6, 3.6);
     fillStroke(ctx, '#d9e64a', 1.1);
+  } else if (s.pant) {
+    // Hot: a long tongue, going with each pant.
+    const k = Math.abs(Math.sin(s.clock * 9));
+    ellipse(ctx, hx + 7, hy + 7.5 + k, 1.9, 3.4 + k);
+    fillStroke(ctx, '#ef7d8f', 0.9);
   } else if (run || s.wag > 0.6) {
     // Happy tongue.
     ellipse(ctx, hx + 7, hy + 6.5, 1.8, 2.6);

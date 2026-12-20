@@ -90,6 +90,18 @@ export function drawWild(ctx: Ctx, sp: SpeciesId, p: WildPose): void {
     case 'boxTurtle':
       boxTurtle(ctx, p);
       break;
+    case 'barnOwl':
+      barnOwl(ctx, p);
+      break;
+    case 'bobcat':
+      bobcat(ctx, p);
+      break;
+    case 'paintedBunting':
+      paintedBunting(ctx, p);
+      break;
+    case 'raccoon':
+      raccoon(ctx, p);
+      break;
   }
   ctx.restore();
 }
@@ -794,6 +806,10 @@ export function paintSpecies(canvas: HTMLCanvasElement, sp: SpeciesId, known: bo
     monarch: [3, 46],
     heron: [1.25, 66],
     boxTurtle: [3, 52],
+    barnOwl: [2.4, 62],
+    bobcat: [1.9, 60],
+    paintedBunting: [3.4, 50],
+    raccoon: [2.3, 58],
   };
   const [s, gy] = zoom[sp];
   g.translate(w / 2, gy);
@@ -942,4 +958,285 @@ function boxTurtle(ctx: Ctx, p: WildPose): void {
   ctx.strokeStyle = '#3b2a20';
   ctx.lineWidth = 1;
   ctx.stroke();
+}
+
+/** Pale and heart-faced, golden-buff back, dark eyes. Perched upright; wings spread wide to glide. */
+function barnOwl(ctx: Ctx, p: WildPose): void {
+  const flying = p.act > 0.04 && p.act < 0.96;
+  shadow(ctx, p.x, p.y, flying ? 10 : 5, flying ? 2.4 : 1.6, flying ? 0.1 : 0.14);
+  ctx.translate(p.x, p.y - p.z);
+  ctx.scale(p.faceX, 1);
+  const buff = '#d9a85c';
+  if (flying) {
+    // Long rounded wings, barely moving: owls glide without a sound.
+    const flap = Math.sin(p.clock * 4) * 3;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-1, -6);
+      ctx.quadraticCurveTo(-4, -6 - 9 * s - flap * s, -16, -7 - 12 * s - flap * s);
+      ctx.quadraticCurveTo(-8, -6 - 3 * s, 2, -5);
+      fs(ctx, s < 0 ? buff : '#c99449', 0.9);
+    }
+    ctx.beginPath();
+    ctx.ellipse(-1, -5, 8, 3.6, 0, 0, Math.PI * 2);
+    fs(ctx, '#f4eee2', 0.9);
+    ctx.beginPath();
+    ctx.arc(7, -6.5, 3.6, 0, Math.PI * 2);
+    fs(ctx, '#fbf8f1', 0.9);
+    eye(ctx, 8.4, -7, 0.7);
+    return;
+  }
+  // Body: buff back, white front.
+  ctx.beginPath();
+  ctx.ellipse(-0.5, -8, 5.6, 8, 0, 0, Math.PI * 2);
+  fs(ctx, buff, 1);
+  ctx.beginPath();
+  ctx.ellipse(1.6, -7, 3.6, 6.2, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#fbf6ea';
+  ctx.fill();
+  // Speckles on the back.
+  ctx.fillStyle = '#7a5a34';
+  for (const [sx, sy] of [
+    [-3.5, -11],
+    [-2, -7],
+    [-4, -5],
+  ])
+    ctx.fillRect(sx, sy, 0.9, 0.9);
+  // Toes over the rail.
+  ctx.strokeStyle = '#b9a07a';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-1, 0);
+  ctx.lineTo(-1, 1.6);
+  ctx.moveTo(1.5, 0);
+  ctx.lineTo(1.5, 1.6);
+  ctx.stroke();
+  // The heart-shaped face, turned toward whatever it's listening to.
+  ctx.save();
+  ctx.translate(0.6, -17);
+  ctx.beginPath();
+  ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+  fs(ctx, buff, 1);
+  ctx.beginPath();
+  ctx.moveTo(0, -2.6);
+  ctx.bezierCurveTo(-1.6, -5, -5, -3.6, -4.2, 0);
+  ctx.bezierCurveTo(-3.6, 2.6, -1.4, 4.2, 0, 4.6);
+  ctx.bezierCurveTo(1.4, 4.2, 3.6, 2.6, 4.2, 0);
+  ctx.bezierCurveTo(5, -3.6, 1.6, -5, 0, -2.6);
+  fs(ctx, '#fdfbf6', 0.8);
+  eye(ctx, -1.8, -0.2, 0.85);
+  eye(ctx, 1.8, -0.2, 0.85);
+  ctx.beginPath();
+  ctx.moveTo(-0.6, 1.2);
+  ctx.lineTo(0, 2.8);
+  ctx.lineTo(0.6, 1.2);
+  ctx.fillStyle = '#e2c9a0';
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Tawny with dark spots, black ear tufts, a short bobbed tail. Low and careful; long strides when it runs. */
+function bobcat(ctx: Ctx, p: WildPose): void {
+  shadow(ctx, p.x, p.y, 13, 2.6);
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.faceX, 1);
+  const coat = '#b98a5a';
+  const stride = p.run ? Math.sin(p.clock * 18) * 5 : p.walk ? Math.sin(p.clock * 6) * 2.4 : 0;
+  ctx.strokeStyle = C.ink;
+  // Legs.
+  for (const [lx, sw] of [
+    [-8, stride],
+    [-5, -stride],
+    [6, -stride],
+    [9, stride],
+  ] as const) {
+    ctx.beginPath();
+    ctx.moveTo(lx, -9);
+    ctx.lineTo(lx + sw * 0.6, 0);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = C.ink;
+    ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = sw > 0 ? coat : '#a77a4c';
+    ctx.stroke();
+  }
+  // Body, a little low at the shoulders when it's stalking.
+  ctx.beginPath();
+  ctx.ellipse(0, -12, 12.5, 5.6, p.walk ? 0.04 : 0, 0, Math.PI * 2);
+  fs(ctx, coat, 1);
+  // The bobbed tail: short, black on top.
+  ctx.beginPath();
+  ctx.ellipse(-13.5, -15, 3, 2, -0.6, 0, Math.PI * 2);
+  fs(ctx, coat, 0.9);
+  ctx.fillStyle = C.ink;
+  ctx.beginPath();
+  ctx.arc(-15, -16.2, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+  // Spots.
+  ctx.fillStyle = '#6e4a2a';
+  for (const [sx, sy] of [
+    [-6, -14],
+    [-2, -11],
+    [2, -14],
+    [5, -11],
+    [-8, -10.5],
+    [0, -15.5],
+  ])
+    ctx.fillRect(sx, sy, 1.4, 1.1);
+  // Head: ruff of cheek fur, tufted ears.
+  ctx.beginPath();
+  ctx.arc(13, -17, 4.8, 0, Math.PI * 2);
+  fs(ctx, coat, 1);
+  ctx.beginPath();
+  ctx.moveTo(9.6, -18);
+  ctx.lineTo(9.4, -13.6);
+  ctx.lineTo(12, -15);
+  ctx.closePath();
+  fs(ctx, '#e9dcc4', 0.7);
+  for (const ex of [11, 14.6]) {
+    ctx.beginPath();
+    ctx.moveTo(ex - 1.6, -20.5);
+    ctx.lineTo(ex, -25);
+    ctx.lineTo(ex + 1.6, -20.8);
+    fs(ctx, coat, 0.8);
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(ex, -25);
+    ctx.lineTo(ex, -27);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.ellipse(16.6, -16, 2, 1.6, 0, 0, Math.PI * 2);
+  fs(ctx, '#e9dcc4', 0.7);
+  eye(ctx, 15, -18, 0.8);
+  ctx.fillStyle = '#8a4a3a';
+  ctx.fillRect(18, -16.8, 1, 1);
+}
+
+/** The nonpareil: blue head, green back, red underneath. Tiny. */
+function paintedBunting(ctx: Ctx, p: WildPose): void {
+  shadow(ctx, p.x, p.y, 3.4, 1.1, 0.12);
+  ctx.translate(p.x, p.y - p.z);
+  ctx.scale(p.faceX, 1);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-0.5, -1.6);
+  ctx.lineTo(-0.5, 0);
+  ctx.moveTo(1, -1.6);
+  ctx.lineTo(1, 0);
+  ctx.stroke();
+  // Tail.
+  ctx.beginPath();
+  ctx.moveTo(-3, -3.6);
+  ctx.lineTo(-7, -5.6);
+  ctx.lineTo(-6.6, -3.4);
+  ctx.closePath();
+  fs(ctx, '#4a6a3a', 0.6);
+  // Red underneath, green back.
+  ctx.beginPath();
+  ctx.ellipse(0, -4, 4, 2.8, -0.15, 0, Math.PI * 2);
+  fs(ctx, '#e0393a', 0.8);
+  ctx.beginPath();
+  ctx.ellipse(-0.8, -5, 3.2, 1.7, -0.2, Math.PI, Math.PI * 2.05);
+  ctx.fillStyle = '#7fb83a';
+  ctx.fill();
+  // Blue head, red eye ring.
+  ctx.beginPath();
+  ctx.arc(3.2, -6.6, 2.3, 0, Math.PI * 2);
+  fs(ctx, '#2f5fd0', 0.8);
+  ctx.beginPath();
+  ctx.arc(3.8, -6.9, 0.9, 0, Math.PI * 2);
+  ctx.fillStyle = '#e0393a';
+  ctx.fill();
+  eye(ctx, 3.9, -6.9, 0.45);
+  ctx.beginPath();
+  ctx.moveTo(5.2, -7);
+  ctx.lineTo(6.8, -6.4);
+  ctx.lineTo(5.2, -5.9);
+  ctx.fillStyle = '#9aa0a8';
+  ctx.fill();
+}
+
+/** Grey and bushy, a black mask, a ringed tail. Hunched at the water's edge, washing something. */
+function raccoon(ctx: Ctx, p: WildPose): void {
+  shadow(ctx, p.x, p.y, 10, 2.4);
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.faceX, 1);
+  const fur = '#8d8a86';
+  const step = p.run ? Math.sin(p.clock * 16) * 3.5 : p.walk ? Math.sin(p.clock * 7) * 2 : 0;
+  const wash = p.act > 0;
+  ctx.strokeStyle = C.ink;
+  // Back legs.
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-6, -6);
+  ctx.lineTo(-6 + step * 0.5, 0);
+  ctx.moveTo(-3, -6);
+  ctx.lineTo(-3 - step * 0.5, 0);
+  ctx.stroke();
+  ctx.strokeStyle = '#4a4744';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // The ringed tail.
+  ctx.save();
+  ctx.translate(-9, -8);
+  ctx.rotate(0.5);
+  ctx.beginPath();
+  ctx.ellipse(-5, 0, 6, 2.6, 0, 0, Math.PI * 2);
+  fs(ctx, fur, 0.9);
+  ctx.fillStyle = '#3e3b38';
+  for (const rx of [-9, -5.5, -2]) ctx.fillRect(rx, -2.4, 1.6, 4.8);
+  ctx.restore();
+  // Body, humped.
+  ctx.beginPath();
+  ctx.ellipse(0, -9, 9, 6, wash ? 0.25 : 0.08, 0, Math.PI * 2);
+  fs(ctx, fur, 1);
+  // Front paws: down in the water, rubbing, when it's washing.
+  const rub = wash ? Math.sin(p.clock * 14) * 1.4 : 0;
+  ctx.strokeStyle = '#4a4744';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(5, -6);
+  ctx.lineTo(wash ? 9 + rub : 5 - step * 0.5, wash ? -1 : 0);
+  ctx.moveTo(7, -6);
+  ctx.lineTo(wash ? 10.5 - rub : 7 + step * 0.5, wash ? -0.6 : 0);
+  ctx.stroke();
+  if (wash) {
+    ctx.strokeStyle = 'rgba(220,240,250,0.8)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(10, 0, 4 + Math.abs(rub), 1.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Head: pointed snout, black mask, white brows, round ears.
+  const hy = wash ? -9 : -12;
+  ctx.save();
+  ctx.translate(8, hy);
+  for (const ex of [-2.4, 1]) {
+    ctx.beginPath();
+    ctx.arc(ex, -4, 1.6, 0, Math.PI * 2);
+    fs(ctx, fur, 0.8);
+  }
+  ctx.beginPath();
+  ctx.moveTo(-3.6, -1);
+  ctx.quadraticCurveTo(-3, -4.4, 0.6, -4);
+  ctx.quadraticCurveTo(3.6, -3, 6.4, 0.4);
+  ctx.quadraticCurveTo(2.6, 2.8, -2, 2);
+  ctx.closePath();
+  fs(ctx, '#cfcac2', 0.9);
+  ctx.beginPath();
+  ctx.ellipse(1.2, -1, 2.8, 1.2, 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = '#2e2b29';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(1.8, -1.1, 0.55, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(6.2, 0.3, 0.8, 0, Math.PI * 2);
+  ctx.fillStyle = C.ink;
+  ctx.fill();
+  ctx.restore();
 }

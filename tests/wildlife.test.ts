@@ -348,10 +348,12 @@ describe('Hide and Seek', () => {
     run(h, 3.2);
     const m = h.mission;
     if (m?.kind !== 'seek') throw new Error('no seek');
-    // Walk straight at them for a bit: warmer.
+    // Head their way for a bit (around whatever's in between): warmer.
+    const cache = { path: null as { x: number; y: number }[] | null, for: '' };
     for (let i = 0; i < 90; i++) {
-      const dx = m.spot.x - h.player.x;
-      const dy = m.spot.y - h.player.y;
+      const goal = steer(h, m.spot, cache);
+      const dx = goal.x - h.player.x;
+      const dy = goal.y - h.player.y;
       const d = Math.hypot(dx, dy) || 1;
       h.step({ ...still, moveX: dx / d, moveY: dy / d }, DT, false);
     }

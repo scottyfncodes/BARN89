@@ -66,6 +66,8 @@ export interface FlockInput {
   grandpa: Vec | null;
   phase: Phase;
   weather: Weather;
+  /** A hot summer afternoon. */
+  hot?: boolean;
 }
 
 export type FlockEvent = { type: 'cluck' | 'crow' | 'lay' | 'scatter'; x: number; y: number };
@@ -290,7 +292,8 @@ export class Flock {
     } else if (r < 0.55) {
       h.state = 'scratch';
       h.t = this.rng.range(1, 2.2);
-    } else if (r < 0.62 && dry && inRun(h)) {
+    } else if (r < (input.hot ? 0.78 : 0.62) && dry && inRun(h)) {
+      // Dust baths: more of them when it's hot.
       h.state = 'dust';
       h.t = this.rng.range(4, 7);
     } else {

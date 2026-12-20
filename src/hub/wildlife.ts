@@ -1,4 +1,6 @@
 import { dist, Rng, type Vec } from '../core/math';
+import type { SeasonName } from '../content/seasons';
+import type { Phase } from '../content/sky';
 import type { SpeciesId } from '../content/wildlife';
 
 /**
@@ -60,13 +62,36 @@ export const HABITS: Record<SpeciesId, Habit> = {
   monarch: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [0, 0], pace: 0, spot: 130 },
   heron: { scare: 120, flee: 170, fleeT: 2.4, awayT: [30, 50], roam: [26, 12], pace: 8, spot: 175 },
   boxTurtle: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [40, 26], pace: 6, spot: 80 },
+  barnOwl: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [0, 0], pace: 0, spot: 190 },
+  bobcat: { scare: 200, flee: 240, fleeT: 1.6, awayT: [50, 80], roam: [90, 30], pace: 18, spot: 280 },
+  paintedBunting: { scare: 80, flee: 190, fleeT: 0.9, awayT: [8, 14], roam: [44, 20], pace: 30, spot: 130 },
+  raccoon: { scare: 110, flee: 210, fleeT: 1.6, awayT: [16, 26], roam: [34, 14], pace: 20, spot: 170 },
+};
+
+/** What the day is like, for the animals that only come out some of the time. */
+export interface WildEnv {
+  /** How wet the ground is (0 bone dry, 1 soaked). */
+  wet: number;
+  rain: number;
+  phase: Phase;
+  season: SeasonName;
+}
+
+const ANY_DAY: WildEnv = { wet: 0, rain: 0, phase: 'afternoon', season: 'summer' };
+
+/** The ones that keep hours: out only when this says so (and they slip off when it stops). */
+export const OUT_WHEN: Partial<Record<SpeciesId, (e: WildEnv) => boolean>> = {
+  barnOwl: (e) => e.phase === 'night',
+  raccoon: (e) => e.phase === 'night',
+  bobcat: (e) => e.phase === 'golden' && e.rain < 0.3,
+  paintedBunting: (e) => (e.season === 'spring' || e.season === 'summer') && e.phase !== 'night' && e.rain < 0.2,
 };
 
 /** How wet the ground has to be before the box turtle comes out. */
 export const TURTLE_WET = 0.3;
 
 /** Up on a post or the farm stand roof. */
-export const PERCH_Z: Partial<Record<SpeciesId, number>> = { scissortail: 34, mockingbird: 46 };
+export const PERCH_Z: Partial<Record<SpeciesId, number>> = { scissortail: 34, mockingbird: 46, barnOwl: 12 };
 /** How high the vultures circle, and how wide. */
 export const VULTURE_ALT = 300;
 export const VULTURE_CIRCLE = { x: 1720, y: 1740, r: 150 };
@@ -93,6 +118,11 @@ export const WILD_HOMES: [SpeciesId, number, number, number][] = [
   ['monarch', 770, 1186, 3],
   ['heron', 612, 2694, 1],
   ['boxTurtle', 336, 2856, 1],
+  // On the round pen rail, where the owl sits and listens.
+  ['barnOwl', 1258, 1868, 1],
+  ['bobcat', 820, 2480, 1],
+  ['paintedBunting', 520, 2330, 1],
+  ['raccoon', 690, 2738, 1],
 ];
 
 export function createWildlife(seed = 7929): Wild[] {
@@ -140,8 +170,9 @@ export function canSpot(w: Wild, from: Vec): boolean {
  * One step for every wild animal. `threats` are the explorer and the dogs. `wet` is how wet the
  * ground is (0 bone dry, 1 soaked): the box turtle only comes out after rain. Returns who bolted.
  */
-export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rng, wet = 0): Wild[] {
+export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rng, env: WildEnv = ANY_DAY): Wild[] {
   const bolted: Wild[] = [];
+  const wet = env.wet;
   for (const w of list) {
     w.px = w.x;
     w.py = w.y;
@@ -149,6 +180,30 @@ export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rn
     w.act = Math.max(0, w.act - dt);
     w.t -= dt;
     const h = HABITS[w.sp];
+    // Not its time of day (or year): gone once nobody's looking, back when it is.
+    const when = OUT_WHEN[w.sp];
+    if (when) {
+      const out = when(env);
+      if (!out && w.state !== 'away' && !threats.some((p) => dist(p, w) < 260)) {
+        w.state = 'away';
+        w.goal = null;
+        w.z = PERCH_Z[w.sp] ?? 0;
+      }
+      if (w.state === 'away') {
+        if (!out) {
+          w.t = Math.max(w.t, 2);
+          continue;
+        }
+        // The owl just appears on its post; the rest wander back in.
+        if (w.sp === 'barnOwl') {
+          w.state = 'idle';
+          w.x = w.px = w.home.x;
+          w.y = w.py = w.home.y;
+          w.z = PERCH_Z.barnOwl!;
+          w.t = rng.range(2, 6);
+        }
+      }
+    }
     switch (w.sp) {
       case 'vulture': {
         // Slow wide circles, the two birds on opposite sides.
@@ -209,6 +264,32 @@ export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rn
         wander(w, h, dt, rng);
         continue;
       }
+      case 'barnOwl': {
+        // Sits and listens, head turning to follow you; now and then a silent swoop over the grass.
+        const near = threats.find((p) => dist(p, w) < 260);
+        if (near && w.act <= 0) w.faceX = near.x >= w.x ? 1 : -1;
+        if (w.act <= 0 && w.t <= 0) {
+          w.act = 3;
+          w.t = rng.range(8, 14);
+          w.faceX = rng.next() < 0.5 ? -1 : 1;
+        }
+        const k = w.act > 0 ? Math.sin(Math.PI * (1 - w.act / 3)) : 0;
+        w.x = w.home.x + w.faceX * k * 120;
+        w.y = w.home.y + k * 30;
+        w.z = (PERCH_Z.barnOwl ?? 12) * (1 - k) + k * 14 + Math.sin(k * Math.PI * 3) * 4 * k;
+        continue;
+      }
+      case 'raccoon':
+        // Down at the water, washing something, between rounds of nosing about.
+        if (w.state === 'idle' && !w.goal && w.act <= 0 && w.t <= 0 && rng.next() < 0.5) {
+          w.act = 2.5;
+          w.t = 3;
+        }
+        break;
+      case 'paintedBunting':
+        // Little hops, never a walk.
+        if (w.state === 'idle') w.z = w.goal ? Math.abs(Math.sin(w.phase * 12)) * 3 : 0;
+        break;
       case 'hornedLizard': {
         // Freezes and puffs up when you're close; otherwise a slow shuffle after ants.
         const near = threats.some((p) => dist(p, w) < 80);

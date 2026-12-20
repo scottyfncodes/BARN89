@@ -10,7 +10,7 @@ import { sharedWorld } from '../src/world/shared';
 const DT = 1 / 60;
 const shared = sharedWorld();
 const still = { moveX: 0, moveY: 0, whistle: false, treat: false };
-const RAIN = { kind: 'rain' as const, cloud: 0.8, rain: 0.8, storm: 0, wet: 0.9, rainbow: 0, flash: 0, flashN: -1 };
+const RAIN = { kind: 'rain' as const, cloud: 0.8, rain: 0.8, storm: 0, wet: 0.9, rainbow: 0, flash: 0, flashN: -1, snow: 0, cover: 0 };
 
 function fresh(explorer: 'natalie' | 'jay' | 'grandpa' = 'natalie'): Homestead {
   return new Homestead(shared, { explorer, ornaments: [], discoveries: [], huntFound: [] });

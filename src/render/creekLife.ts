@@ -386,3 +386,69 @@ export function drawHollow(ctx: Ctx, x: number, y: number): void {
   ])
     ctx.fillRect(ax, ay, 2.4, 2.2);
 }
+
+/** A trail of footprints pressed into the mud, heading off at angle `a`; `fade` as the ground dries. */
+export function drawTracks(ctx: Ctx, kind: 'raccoon' | 'deer' | 'turkey' | 'armadillo', x: number, y: number, a: number, fade: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.globalAlpha = Math.min(1, fade);
+  ctx.fillStyle = 'rgba(70,48,30,0.55)';
+  ctx.strokeStyle = 'rgba(70,48,30,0.55)';
+  ctx.lineCap = 'round';
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const px = -30 + i * 12;
+    const py = i % 2 ? 4 : -4;
+    ctx.save();
+    ctx.translate(px, py);
+    if (kind === 'deer') {
+      // Two halves of a heart, pointed forward.
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(0, s * 1.3, 2.6, 1.1, s * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'turkey') {
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (const t of [-0.6, 0, 0.6]) {
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(t) * 5, Math.sin(t) * 5);
+      }
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-2, 0);
+      ctx.stroke();
+    } else if (kind === 'raccoon') {
+      // Little hands: a palm and five fingers.
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 1.8, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let f = 0; f < 5; f++) {
+        const t = -0.9 + f * 0.45;
+        ctx.beginPath();
+        ctx.arc(Math.cos(t) * 3.4, Math.sin(t) * 3.4, 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 1.4, 1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const t of [-0.5, 0, 0.5]) {
+        ctx.beginPath();
+        ctx.arc(Math.cos(t) * 2.4, Math.sin(t) * 2.4, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  if (kind === 'armadillo') {
+    // The tail drags.
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-34, 0);
+    for (let i = 0; i <= 8; i++) ctx.lineTo(-34 + i * 8, Math.sin(i * 1.3) * 1.2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}

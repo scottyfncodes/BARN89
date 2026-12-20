@@ -275,7 +275,7 @@ describe('living ranch', () => {
 });
 
 describe('family outings', () => {
-  const far = { x: 1250, y: 1700 };
+  const far = { x: 2100, y: 2900 };
   const world = shared.world;
 
   it("everyone's spots, Megan's mower lap and the catch spots are on open ground", () => {
@@ -290,19 +290,19 @@ describe('family outings', () => {
     expect(world.clearPath(MOW_LAP[MOW_LAP.length - 1].x, MOW_LAP[MOW_LAP.length - 1].y, MOWER_PARKED.x, MOWER_PARKED.y, 16)).toBe(true);
   });
 
-  it('Grandpa keeps busy: yard, beds, porch, workshop, truck, and putting out back', () => {
+  it('Grandpa keeps busy: yard, beds, porch, workshop, truck, putting out back, and the animals', () => {
     const h = fresh();
     h.teleport(far.x, far.y);
     const seen = new Set<string>();
     let putts = 0;
-    for (let i = 0; i < 900 * 60; i++) {
+    for (let i = 0; i < 1500 * 60; i++) {
       h.step(still, DT, false);
       const g = h.npcs.find((n) => n.who === 'grandpa')!;
       if (!g.target) seen.add(g.stop.id);
       if (h.family.putt && h.family.putt.t < 0 && h.family.putt.t > -DT * 1.5) putts++;
-      if (seen.size === 7 && putts > 0) break;
+      if (seen.size === 10 && putts > 0) break;
     }
-    expect([...seen].sort()).toEqual(['backBeds', 'frontBeds', 'frontYard', 'porch', 'putting', 'truck', 'workshop']);
+    expect([...seen].sort()).toEqual(['backBeds', 'donkeys', 'frontBeds', 'frontYard', 'hens', 'porch', 'pups', 'putting', 'truck', 'workshop']);
     expect(putts).toBeGreaterThan(0);
     expect(PUTTING_GREEN.x).toBeLessThan(2020);
   });
@@ -390,7 +390,7 @@ describe("Jason's motorcycle", () => {
 
   it('Jason and Natalie head out together and park it back', () => {
     const h = new Homestead(shared, { explorer: 'megan', ornaments: [], discoveries: [], huntFound: [] });
-    h.teleport(1250, 1700);
+    h.teleport(2100, 2900);
     let rode = false;
     let done = false;
     for (let i = 0; i < 600 * 60 && !done; i++) {
@@ -707,7 +707,7 @@ describe('cats and dogs', () => {
   it('a cat climbs up onto the roof and back down', () => {
     const h = fresh();
     const z = h.cats.find((c) => c.name === 'Ziggy')!;
-    h.teleport(1250, 1700);
+    h.teleport(2100, 2900);
     z.state = 'walk';
     z.target = ROOF_PERCH;
     run(h, 8);
@@ -760,10 +760,10 @@ describe('cats and dogs', () => {
 describe("Grandpa's flower beds", () => {
   it('Grandpa waters the beds round his house, can in hand', () => {
     const h = fresh();
-    h.teleport(1250, 1700);
+    h.teleport(2100, 2900);
     const g = h.npcs.find((n) => n.who === 'grandpa')!;
     let watered = false;
-    for (let i = 0; i < 400 * 60 && !watered; i++) {
+    for (let i = 0; i < 800 * 60 && !watered; i++) {
       h.step(still, DT, false);
       watered = g.gesture === 'water' && g.busyT > 0 && g.hold === 'can';
     }

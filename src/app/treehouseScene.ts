@@ -4,7 +4,8 @@ import { CRATE_LINES, GROWNUP_WALKIE, HANDSHAKE, isKid, PENNANTS, RUGS, SECRET_N
 import { treasure, type TreasureId } from '../content/treasures';
 import { species, type SpeciesId } from '../content/wildlife';
 import { clamp, hash2 } from '../core/math';
-import type { TreehouseLook } from '../core/save';
+import type { Keepsakes, TreehouseLook } from '../core/save';
+import { ALL_FINDS } from '../content/adventures';
 import type { Homestead } from '../hub/homestead';
 import { TREEHOUSE_PERCHES } from '../hub/homestead';
 import type { HubView } from '../hub/hubView';
@@ -42,8 +43,12 @@ type Spot =
   | 'kid0'
   | 'kid1'
   | 'cat'
+  | 'nature'
+  | 'fairyDoor'
   | `treasure:${string}`
-  | `drawing:${string}`;
+  | `drawing:${string}`
+  | `find:${string}`
+  | `crayon:${number}`;
 
 interface Hot {
   id: Spot;
@@ -58,6 +63,8 @@ export interface TreehouseState {
   look: TreehouseLook;
   treasures: string[];
   wildlife: string[];
+  /** What the kids have made and brought back from their own adventures. */
+  keepsakes?: Keepsakes;
 }
 
 /**
@@ -271,6 +278,18 @@ export class TreehouseScene implements GameScene {
       sfx.tick();
       return;
     }
+    if (id.startsWith('find:')) {
+      const f = ALL_FINDS.find((x) => x.id === id.slice(5));
+      if (f) this.say('The nature shelf', `${capital(f.name)}. ${FOUND_BY[ALL_FINDS.indexOf(f) % FOUND_BY.length]}`, 3.6);
+      sfx.tick();
+      return;
+    }
+    if (id.startsWith('crayon:')) {
+      const n = Number(id.slice(7));
+      this.say('A crayon picture', CRAYONS[n % CRAYONS.length], 3.6);
+      sfx.tick();
+      return;
+    }
     if (id.startsWith('drawing:')) {
       const sp = species(id.slice(8));
       const n = this.state.wildlife.indexOf(id.slice(8));
@@ -281,6 +300,14 @@ export class TreehouseScene implements GameScene {
     switch (id) {
       case 'hatch':
         this.leave();
+        return;
+      case 'nature':
+        this.say('The nature shelf', 'For the best things found outside. Nothing alive, nothing that bites.', 3);
+        sfx.tick();
+        return;
+      case 'fairyDoor':
+        sfx.tock();
+        this.say('A tiny door', "Painted on the baseboard, with a knob made from a button. It's for the fairies, in case of emergencies.", 4);
         return;
       case 'window':
       case 'binoculars':
@@ -621,6 +648,8 @@ export class TreehouseScene implements GameScene {
     this.drawHoop(g);
     hot('hoop', 30, 262, 76, 84);
     this.drawShelf(g, hot);
+    this.drawNature(g, hot);
+    this.drawCrayons(g, hot);
     this.drawKnothole(g);
     hot('knothole', 346, 268, 28, 24);
     this.drawTelescope(g);
@@ -633,6 +662,10 @@ export class TreehouseScene implements GameScene {
     hot('board', 300, 550, 80, 22);
     this.drawCrate(g);
     hot('crate', 290, 432, 90, 66);
+    if (this.state.keepsakes?.made.fairyHouse) {
+      this.drawFairyDoor(g);
+      hot('fairyDoor', 132, 384, 22, 30);
+    }
     this.drawBeanbag(g);
     hot('beanbag', 30, 436, 100, 72);
     this.drawWalkie(g);
@@ -961,6 +994,67 @@ export class TreehouseScene implements GameScene {
     });
   }
 
+  /** A plank under the window for the best things found outside, one of each, as they turn up. */
+  private drawNature(g: Ctx, hot: (id: Spot, x: number, y: number, w: number, h: number) => void): void {
+    const finds = this.state.keepsakes?.finds ?? [];
+    if (!finds.length) return;
+    g.fillStyle = '#6e4626';
+    g.fillRect(140, 268, 124, 7);
+    g.fillStyle = 'rgba(0,0,0,0.2)';
+    g.fillRect(140, 275, 124, 3);
+    hot('nature', 140, 240, 124, 38);
+    finds.slice(0, 10).forEach((id, i) => {
+      const x = 148 + i * 12;
+      drawFind(g, id, x, 268);
+      hot(`find:${id}`, x - 6, 248, 12, 20);
+    });
+  }
+
+  /** Crayon pictures from afternoons at the big table, taped up in a row (the newest four). */
+  private drawCrayons(g: Ctx, hot: (id: Spot, x: number, y: number, w: number, h: number) => void): void {
+    const n = Math.min(4, this.state.keepsakes?.made.drawing ?? 0);
+    for (let i = 0; i < n; i++) {
+      const x = 146 + i * 30;
+      const y = 300 + (i % 2) * 8;
+      g.save();
+      g.translate(x + 13, y + 11);
+      g.rotate((hash2(i, 4, 9) - 0.5) * 0.2);
+      g.fillStyle = '#fffaf0';
+      g.fillRect(-13, -11, 26, 22);
+      g.strokeStyle = 'rgba(59,42,32,0.3)';
+      g.lineWidth = 0.8;
+      g.strokeRect(-13, -11, 26, 22);
+      // Tape.
+      g.fillStyle = 'rgba(240,226,170,0.8)';
+      g.fillRect(-4, -13, 8, 4);
+      crayon(g, i);
+      g.restore();
+      hot(`crayon:${i}`, x, y, 26, 22);
+    }
+  }
+
+  /** The little painted door, once there's a fairy house down by the creek. */
+  private drawFairyDoor(g: Ctx): void {
+    g.save();
+    g.translate(143, 412);
+    g.beginPath();
+    g.moveTo(-8, 0);
+    g.lineTo(-8, -18);
+    g.quadraticCurveTo(0, -27, 8, -18);
+    g.lineTo(8, 0);
+    g.closePath();
+    g.fillStyle = '#4f8a5a';
+    g.fill();
+    g.strokeStyle = C.ink;
+    g.lineWidth = 1.2;
+    g.stroke();
+    g.beginPath();
+    g.arc(4, -9, 1.6, 0, Math.PI * 2);
+    g.fillStyle = '#e8b84a';
+    g.fill();
+    g.restore();
+  }
+
   private drawKnothole(g: Ctx): void {
     g.beginPath();
     g.ellipse(360, 280, 9, 7, 0.2, 0, Math.PI * 2);
@@ -1233,6 +1327,190 @@ export function drawTreasure(g: Ctx, id: TreasureId, x: number, y: number): void
     case 'feather':
       g.rotate(-1.2);
       drawFeather(g, 8, 0);
+      break;
+  }
+  g.restore();
+}
+
+/** Who found what, by turns. */
+const FOUND_BY = ['Natalie found it.', 'Jay found it.', 'They found it together, and agree on that.'];
+
+/** What's in each crayon picture. */
+const CRAYONS = [
+  'Everybody at Sunday breakfast. Grandpa has a speech bubble that says PANCAKES.',
+  'The donkeys, very tall. Their ears go off the top of the page.',
+  'The treehouse at night, with the lantern on and a big yellow moon.',
+  'Barn 89, in red, with N + J on the door in case anybody forgets whose it is.',
+];
+
+function capital(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** A crayon scribble of picture `i` on a 26 x 22 sheet (origin at its middle). */
+function crayon(g: Ctx, i: number): void {
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.lineWidth = 1.3;
+  const line = (col: string, pts: [number, number][]) => {
+    g.strokeStyle = col;
+    g.beginPath();
+    pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  };
+  switch (i % 4) {
+    case 0:
+      // The family in a row, a table line.
+      line('#8a5a2e', [
+        [-10, 4],
+        [10, 4],
+      ]);
+      for (let k = 0; k < 4; k++) {
+        const x = -8 + k * 5.4;
+        line(['#c8432f', '#2f63c0', '#3fae5a', '#7a5bc7'][k], [
+          [x, 3],
+          [x, -2],
+        ]);
+        g.beginPath();
+        g.arc(x, -4, 1.6, 0, Math.PI * 2);
+        g.stroke();
+      }
+      break;
+    case 1:
+      // Two tall donkeys.
+      for (const x of [-5, 5]) {
+        line('#8d8f96', [
+          [x - 4, 6],
+          [x - 4, 0],
+          [x + 3, 0],
+          [x + 3, 6],
+        ]);
+        line('#8d8f96', [
+          [x + 3, 0],
+          [x + 5, -4],
+          [x + 4, -10],
+        ]);
+      }
+      break;
+    case 2:
+      // The treehouse, a moon.
+      line('#8a5a2e', [
+        [0, 8],
+        [0, -2],
+      ]);
+      line('#c8432f', [
+        [-6, -2],
+        [6, -2],
+        [6, -7],
+        [-6, -7],
+        [-6, -2],
+      ]);
+      g.fillStyle = '#f2c53d';
+      g.beginPath();
+      g.arc(8, -7, 2.6, 0, Math.PI * 2);
+      g.fill();
+      break;
+    default:
+      // A red barn.
+      line('#c8432f', [
+        [-8, 7],
+        [-8, -2],
+        [0, -8],
+        [8, -2],
+        [8, 7],
+        [-8, 7],
+      ]);
+      line('#fffaf0', [
+        [-3, 7],
+        [-3, 1],
+      ]);
+      line('#c8432f', [
+        [-3, 7],
+        [-3, 1],
+        [3, 1],
+        [3, 7],
+      ]);
+  }
+}
+
+/** Something from outside on the nature shelf, standing on the plank at (x, y). */
+function drawFind(g: Ctx, id: string, x: number, y: number): void {
+  g.save();
+  g.translate(x, y);
+  g.scale(1.3, 1.3);
+  g.strokeStyle = C.ink;
+  g.lineWidth = 0.8;
+  const blob = (cx: number, cy: number, rx: number, ry: number, fill: string, rot = 0) => {
+    g.beginPath();
+    g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+    g.fillStyle = fill;
+    g.fill();
+    g.stroke();
+  };
+  switch (id) {
+    case 'robinShell':
+      blob(0, -4, 3.2, 4, '#8fd0e0');
+      break;
+    case 'snailShell':
+      blob(0, -3.6, 4, 3.6, '#d9b98a');
+      g.beginPath();
+      g.arc(0.4, -3.6, 1.8, 0, Math.PI * 1.6);
+      g.stroke();
+      break;
+    case 'clover':
+      for (const [cx, cy] of [
+        [-1.6, -7],
+        [1.6, -7],
+        [-1.6, -4],
+        [1.6, -4],
+      ])
+        blob(cx, cy, 1.7, 1.7, '#5f9e3f');
+      g.beginPath();
+      g.moveTo(0, -4);
+      g.lineTo(0.6, 0);
+      g.stroke();
+      break;
+    case 'cicadaShell':
+      blob(0, -4, 2.4, 4.2, '#b98a4a');
+      blob(0, -8.4, 1.8, 1.4, '#a6783a');
+      break;
+    case 'quartz':
+      g.beginPath();
+      g.moveTo(-4, 0);
+      g.lineTo(-3, -5);
+      g.lineTo(0, -8);
+      g.lineTo(3, -4.5);
+      g.lineTo(4, 0);
+      g.closePath();
+      g.fillStyle = '#f2f0ea';
+      g.fill();
+      g.stroke();
+      break;
+    case 'redLeaf':
+      blob(0, -5, 2.6, 5, '#c8432f', 0.3);
+      break;
+    case 'pecan':
+      blob(0, -3, 2.6, 3, '#7a4e2c');
+      break;
+    case 'acorn':
+      blob(0, -3, 2.4, 3, '#b07a3c');
+      blob(0, -5.6, 2.9, 1.5, '#6e4626');
+      break;
+    case 'pinecone':
+      blob(0, -4.4, 3, 4.4, '#8a5a2e');
+      g.beginPath();
+      for (let k = -6; k <= -2; k += 2) {
+        g.moveTo(-2.6, k);
+        g.lineTo(2.6, k);
+      }
+      g.stroke();
+      break;
+    case 'birdNest':
+      blob(0, -2.6, 5.4, 2.8, '#a6824a');
+      g.beginPath();
+      g.ellipse(0, -3.6, 3.6, 1.2, 0, 0, Math.PI * 2);
+      g.fillStyle = '#6e4626';
+      g.fill();
       break;
   }
   g.restore();

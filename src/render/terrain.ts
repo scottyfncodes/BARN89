@@ -1,9 +1,87 @@
 import { hash2 } from '../core/math';
 import type { AreaDef, Pt, RanchMap, RoadDef } from '../world/mapTypes';
 import { treeSolidRadius } from '../world/solids';
+import type { SeasonName } from '../content/seasons';
 import { C } from './palette';
 
 type Ctx = CanvasRenderingContext2D;
+
+/**
+ * The ground through a West Texas year: spring green with bluebonnets and paintbrush, summer as
+ * it's always been, autumn going gold with leaves down, winter grass dormant and straw-coloured.
+ */
+interface GroundPal {
+  grass: string;
+  light: string;
+  dark: string;
+  lawn: string;
+  meadow: string;
+  woods: string;
+  blotchLight: string;
+  blotchDark: string;
+  /** Share of grass spots that get a flower (or a fallen leaf). */
+  flowers: number;
+  flowerColors: string[];
+  leaves: number;
+}
+
+const SUMMER: GroundPal = {
+  grass: C.grass,
+  light: C.grassLight,
+  dark: C.grassDark,
+  lawn: C.lawn,
+  meadow: C.meadow,
+  woods: C.woods,
+  blotchLight: 'rgba(170,214,104,0.35)',
+  blotchDark: 'rgba(80,140,50,0.25)',
+  flowers: 0.035,
+  flowerColors: ['#fff6e0', '#ffd34d', '#f59ab5', '#b9a0f0', '#ffffff'],
+  leaves: 0,
+};
+
+export const GROUND: Record<SeasonName, GroundPal> = {
+  summer: SUMMER,
+  spring: {
+    ...SUMMER,
+    grass: '#8ccb55',
+    light: '#b0de72',
+    lawn: '#96d05c',
+    meadow: '#9dd060',
+    blotchLight: 'rgba(186,228,112,0.38)',
+    flowers: 0.07,
+    flowerColors: ['#4466c8', '#4466c8', '#5a78d6', '#e2582e', '#ffd34d', '#ffffff'],
+  },
+  autumn: {
+    ...SUMMER,
+    grass: '#a3b85a',
+    light: '#c3c76f',
+    dark: '#82913f',
+    lawn: '#9dbf5c',
+    meadow: '#b9b765',
+    woods: '#6c8a3e',
+    blotchLight: 'rgba(214,196,104,0.35)',
+    blotchDark: 'rgba(120,130,50,0.25)',
+    flowers: 0.012,
+    flowerColors: ['#ffd34d', '#f2a03d', '#b9a0f0'],
+    leaves: 0.05,
+  },
+  winter: {
+    ...SUMMER,
+    grass: '#b5ae78',
+    light: '#ccc596',
+    dark: '#958e5b',
+    lawn: '#a6b475',
+    meadow: '#c2b783',
+    woods: '#7a8455',
+    blotchLight: 'rgba(222,214,170,0.35)',
+    blotchDark: 'rgba(130,120,80,0.25)',
+    flowers: 0,
+    leaves: 0.015,
+  },
+};
+
+/** The palette drawGround is painting with right now (set at the top of each call). */
+let pal = SUMMER;
 
 export const TILE = 256;
 
@@ -66,6 +144,8 @@ function areaPath(ctx: Ctx, a: AreaDef, inset = 0): void {
   else ctx.ellipse(s.x, s.y, Math.max(1, s.rx - inset), Math.max(1, s.ry - inset), 0, 0, Math.PI * 2);
 }
 
+const areaFill = (k: AreaDef['kind']): string => (k === 'lawn' ? pal.lawn : k === 'meadow' ? pal.meadow : k === 'woods' ? pal.woods : AREA_FILL[k]);
+
 const AREA_FILL: Record<AreaDef['kind'], string> = {
   sand: C.sand,
   dirt: C.dirt,
@@ -87,6 +167,7 @@ export class TerrainTiles {
   private cache = new Map<string, HTMLCanvasElement>();
   private order: string[] = [];
   private scale = 1;
+  private season: SeasonName = 'summer';
   private readonly roadBox: ReturnType<typeof roadBounds>[];
   private readonly areaBox: ReturnType<typeof areaBounds>[];
 
@@ -105,6 +186,18 @@ export class TerrainTiles {
       this.cache.clear();
       this.order = [];
     }
+  }
+
+  /** Repaint for the time of year. */
+  setSeason(s: SeasonName): void {
+    if (s === this.season) return;
+    this.season = s;
+    for (const c of this.cache.values()) {
+      c.width = 1;
+      c.height = 1;
+    }
+    this.cache.clear();
+    this.order = [];
   }
 
   get tileScale(): number {
@@ -142,7 +235,7 @@ export class TerrainTiles {
     c.height = px;
     const ctx = c.getContext('2d')!;
     ctx.setTransform(this.scale, 0, 0, this.scale, -tx * TILE * this.scale, -ty * TILE * this.scale);
-    drawGround(ctx, this.map, tx * TILE, ty * TILE, TILE, this.roadBox, this.areaBox);
+    drawGround(ctx, this.map, tx * TILE, ty * TILE, TILE, this.roadBox, this.areaBox, this.season);
     return c;
   }
 }
@@ -158,8 +251,10 @@ export function drawGround(
   size: number,
   roadBox = map.roads.map(roadBounds),
   areaBox = map.areas.map(areaBounds),
+  season: SeasonName = 'summer',
 ): void {
-  ctx.fillStyle = C.grass;
+  pal = GROUND[season];
+  ctx.fillStyle = pal.grass;
   ctx.fillRect(x0, y0, size, size);
 
   // Low-frequency colour blotches give the grass some life.
@@ -171,7 +266,7 @@ export function drawGround(
       const cy = gy * B + hash2(gx, gy, 3) * B;
       const r = 90 + h * 110;
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      const col = h > 0.5 ? 'rgba(170,214,104,0.35)' : 'rgba(80,140,50,0.25)';
+      const col = h > 0.5 ? pal.blotchLight : pal.blotchDark;
       g.addColorStop(0, col);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
@@ -205,8 +300,18 @@ export function drawGround(
       const x = gx * G + hash2(gx, gy, 10) * G;
       const y = gy * G + hash2(gx, gy, 11) * G;
       if (!isGrassy(map, x, y)) continue;
-      if (h > 0.965) {
-        const colors = ['#fff6e0', '#ffd34d', '#f59ab5', '#b9a0f0', '#ffffff'];
+      if (h > 1 - pal.leaves) {
+        // A fallen leaf.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(hash2(gx, gy, 13) * 6.3);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 3.4, 1.7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = ['#d9862e', '#b94a2a', '#e3a23a', '#9a6a32'][Math.floor(hash2(gx, gy, 12) * 4)];
+        ctx.fill();
+        ctx.restore();
+      } else if (h > 1 - pal.leaves - pal.flowers) {
+        const colors = pal.flowerColors;
         const col = colors[Math.floor(hash2(gx, gy, 12) * colors.length)];
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2;
@@ -220,7 +325,7 @@ export function drawGround(
         ctx.fillStyle = '#e8a23a';
         ctx.fill();
       } else {
-        ctx.strokeStyle = h > 0.75 ? C.grassDark : C.grassLight;
+        ctx.strokeStyle = h > 0.75 ? pal.dark : pal.light;
         ctx.lineWidth = 1.3;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -448,7 +553,7 @@ function drawArea(ctx: Ctx, a: AreaDef, x0: number, y0: number, size: number): v
   }
 
   areaPath(ctx, a);
-  ctx.fillStyle = AREA_FILL[a.kind];
+  ctx.fillStyle = areaFill(a.kind);
   ctx.fill();
   ctx.clip();
 

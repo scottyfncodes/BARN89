@@ -74,6 +74,17 @@ export interface SaveData {
   treasures: string[];
   /** How the kids have done up the treehouse (indexes into content/treehouse.ts), and its secrets found. */
   treehouse: TreehouseLook;
+  /** What Natalie and Jay have made and found on their own adventures. */
+  keepsakes: Keepsakes;
+}
+
+export interface Keepsakes {
+  /** How many times they've done each adventure (by id in content/adventures.ts). */
+  made: Record<string, number>;
+  /** Their stick drawings in the dirt by Barn 89 are still there (rain washes them away). */
+  art: boolean;
+  /** Nature finds on the treehouse shelf (ids in FINDS). */
+  finds: string[];
 }
 
 export interface TreehouseLook {
@@ -115,6 +126,7 @@ export function freshSave(): SaveData {
     presents: [],
     treasures: [],
     treehouse: { pennant: 0, rug: 0, sign: 0, lantern: true, secrets: [] },
+    keepsakes: { made: {}, art: false, finds: [] },
   };
 }
 
@@ -174,7 +186,16 @@ export function normalize(raw: unknown): SaveData {
     presents: [...new Set(arr(r.presents))].filter((id) => FAMILY_IDS.includes(id)),
     treasures: [...new Set(arr(r.treasures))],
     treehouse: cleanTreehouse(r.treehouse),
+    keepsakes: cleanKeepsakes(r.keepsakes),
   };
+}
+
+function cleanKeepsakes(o: unknown): Keepsakes {
+  const k = (o && typeof o === 'object' ? o : {}) as Partial<Keepsakes>;
+  const made: Record<string, number> = {};
+  if (k.made && typeof k.made === 'object')
+    for (const [id, n] of Object.entries(k.made)) if (typeof n === 'number' && Number.isInteger(n) && n > 0) made[id] = Math.min(n, 999);
+  return { made, art: k.art === true, finds: [...new Set(Array.isArray(k.finds) ? k.finds.filter((x) => typeof x === 'string') : [])] };
 }
 
 /** Indexes are kept small and whole (the lists in content/treehouse.ts wrap them). */

@@ -1,5 +1,8 @@
+import type { KidThing } from '../render/keepsakes';
 import { ACTIVITIES } from '../content/activities';
+import { ADVENTURES, playmates, type AdvEnv, type AdventureDef, type AdventureId } from '../content/adventures';
 import type { FamilyId } from '../content/cast';
+import { CLEAR } from '../content/sky';
 import { angleDiff, dist, Rng, type Vec } from '../core/math';
 import type { CollisionWorld } from '../world/collision';
 
@@ -64,10 +67,76 @@ export interface Npc {
   /** Stopped to talk to you. */
   attending: boolean;
   /** On an outing that moves them about (see FamilyLife). */
-  outing: 'mow' | 'sport' | 'moto' | 'race' | 'seek' | null;
+  outing: 'mow' | 'sport' | 'moto' | 'race' | 'seek' | 'adventure' | 'visit' | null;
 }
 
+/* --- Natalie and Jay's adventures ---------------------------------------------------------- */
+
+export interface Adventure {
+  def: AdventureDef;
+  /** The kids who are out on it (one, when the other is exploring). */
+  kids: Npc[];
+  phase: 'gather' | 'play' | 'deliver';
+  /** Seconds playing so far, and how long they'll keep at it. */
+  t: number;
+  len: number;
+  /** Seconds since it started (gives up if they can't get there). */
+  age: number;
+  /** The explorer joined in. */
+  joined: boolean;
+  /** Someone walked up and got a hello. */
+  greeted: boolean;
+  /** Seconds left of stopping to say hello (then they get back to it, you watching or not). */
+  helloT: number;
+  chatT: number;
+  chatI: number;
+  /** For wandering ones: which point each kid is heading to. */
+  wp: number[];
+  /** Grandpa coming over to have a look. */
+  grandpa: 'none' | 'coming' | 'there' | 'gone';
+  grandpaT: number;
+}
+
+/** Someone saying something over their head: who, what, and seconds left. */
+export interface Say {
+  who: FamilyId;
+  text: string;
+  t: number;
+}
+
+/** A finished adventure, for the homestead to keep. */
+export interface Made {
+  id: AdventureId;
+  joined: boolean;
+  /** Where it ended up. */
+  at: Vec;
+  kids: FamilyId[];
+}
+
+/** Little noises along the way (a rock set down, a splash). */
+export interface Fx {
+  kind: 'clack' | 'splash' | 'rustle';
+  x: number;
+  y: number;
+}
+
+/** A routine stop's gesture just started (Grandpa scattering feed, say). */
+export interface Cue {
+  who: FamilyId;
+  stop: string;
+  x: number;
+  y: number;
+}
+
+/** Seconds a bubble stays up. */
+export const SAY_T = 2.8;
+
 const station = (who: FamilyId): Vec => ({ ...ACTIVITIES.find((a) => a.who === who)!.station });
+
+/** Where Grandpa feeds the hens, scratches the donkeys and spoils his chihuahuas. */
+export const HENS_SPOT = { x: 1296, y: 1196 };
+export const DONKEY_SPOT = { x: 1190, y: 1630 };
+export const PUPS_SPOT = { x: 1720, y: 760 };
 
 /** Grandpa's putting green in his fenced back yard, and where he stands to putt. */
 export const PUTTING_GREEN = { x: 1952, y: 738 };
@@ -98,6 +167,12 @@ export const NPC_ROUTINES: Record<FamilyId, NpcStop[]> = {
     { id: 'truck', at: { x: 1790, y: 362 }, hold: 'pail', gesture: 'point', gestureT: 2, gap: [0.6, 1.5], face: 1, roam: 40, stay: [10, 18] },
     // Practising his putting on the green out back.
     { id: 'putting', at: PUTT_FROM, hold: 'putter', gesture: 'putt', gestureT: 1.2, gap: [1.5, 3], face: 1, roam: 0, stay: [12, 20] },
+    // Scattering scratch for the hens outside their gate (they come running, and follow him off).
+    { id: 'hens', at: HENS_SPOT, hold: 'pail', gesture: 'toss', gestureT: 0.7, gap: [3, 5], face: -1, roam: 30, stay: [12, 18] },
+    // Over at the round pen, scratching whichever donkey gets to the fence first.
+    { id: 'donkeys', at: DONKEY_SPOT, hold: null, gesture: 'point', gestureT: 2.4, gap: [1, 2.5], face: 1, roam: 20, stay: [10, 16] },
+    // Treats for his chihuahuas in the back yard. They dance for every one.
+    { id: 'pups', at: PUPS_SPOT, hold: null, gesture: 'toss', gestureT: 0.6, gap: [1.2, 2.4], face: 0, roam: 34, stay: [8, 12] },
   ],
 };
 
@@ -238,6 +313,21 @@ export class FamilyLife {
   /** Seconds until Jay and Jason next head out to practise. */
   sportT: number;
   private sportN = 0;
+  /** Natalie and Jay out on one of their own adventures. */
+  adv: Adventure | null = null;
+  /** Seconds until the kids next think of something to do. */
+  advT: number;
+  private lastAdv: AdventureId | null = null;
+  /** What the day is like (the homestead sets it every step). */
+  env: AdvEnv = { phase: 'afternoon', weather: CLEAR, season: 'summer' };
+  /** Who's exploring (the kids out playing are the others). */
+  explorer: FamilyId = 'natalie';
+  /** Bubbles over people's heads. */
+  says: Say[] = [];
+  /** Adventures just finished, cues and little noises, for the homestead to pick up. */
+  made: Made[] = [];
+  cues: Cue[] = [];
+  fx: Fx[] = [];
 
   constructor(
     private readonly world: CollisionWorld,
@@ -246,6 +336,7 @@ export class FamilyLife {
   ) {
     this.sportT = rng.range(20, 40);
     this.motoT = rng.range(60, 110);
+    this.advT = rng.range(14, 26);
   }
 
   create(who: FamilyId): Npc {
@@ -285,6 +376,8 @@ export class FamilyLife {
     this.sport = null;
     this.putt = null;
     this.moto = null;
+    this.adv = null;
+    this.says = [];
     for (const n of npcs) {
       n.outing = null;
       n.target = null;
@@ -300,9 +393,11 @@ export class FamilyLife {
     }
   }
 
-  update(npcs: Npc[], player: Vec & { vx: number; vy: number }, dt: number, gathered: boolean): void {
+  update(npcs: Npc[], player: Vec & { vx: number; vy: number }, dt: number, gathered: boolean, quiet = false): void {
     // On the back of the motorcycle, nobody needs to stop and chat.
     const riding = !!this.moto?.player;
+    for (const b of this.says) b.t -= dt;
+    this.says = this.says.filter((b) => b.t > 0);
     const by = (w: FamilyId) => npcs.find((n) => n.who === w);
     for (const n of npcs) {
       n.px = n.x;
@@ -318,6 +413,9 @@ export class FamilyLife {
       n.spookT = Math.max(0, n.spookT - dt);
       // Nobody stops to chat mid-panic.
       n.attending = d < NPC_ATTEND && !riding && n.spookT <= 0;
+      // On their way, joined in, or done saying hello: they keep right on playing.
+      const a = n.outing === 'adventure' ? this.adv : null;
+      if (a && (a.joined || a.phase !== 'play' || (a.greeted && a.helloT <= 0))) n.attending = false;
       if (n.attending) {
         // Drop everything to talk (a putt already rolling finishes on its own).
         if (n.gesture !== 'throw' && n.gesture !== 'catch') n.busyT = 0;
@@ -328,6 +426,7 @@ export class FamilyLife {
       else if (!n.outing) this.updateRoutine(n, dt);
     }
     if (!gathered) this.updateMoto(npcs, dt);
+    if (!gathered) this.updateAdventure(npcs, player, dt, quiet);
     this.updatePutt(dt, by('grandpa'));
     const jay = by('jay');
     const jason = by('jason');
@@ -355,6 +454,7 @@ export class FamilyLife {
       return;
     }
     this.startGesture(n, s.gesture, s.gestureT);
+    this.cues.push({ who: n.who, stop: s.id, x: n.x, y: n.y });
     if (s.gesture === 'look') n.faceX = -n.faceX;
     else if (s.face) n.faceX = s.face;
     if (s.gesture === 'putt') this.startPutt(n);
@@ -417,6 +517,245 @@ export class FamilyLife {
       if (this.world.isFree(q.x, q.y, 10) && this.world.clearPath(n.x, n.y, q.x, q.y, 10)) return q;
     }
     return { ...s.at };
+  }
+
+  /* --- Natalie and Jay's adventures ------------------------------------------------------- */
+
+  say(who: FamilyId, text: string): void {
+    this.says = this.says.filter((b) => b.who !== who);
+    this.says.push({ who, text, t: SAY_T });
+  }
+
+  /** What they could get up to right now. */
+  choices(): AdventureDef[] {
+    return ADVENTURES.filter((a) => a.when(this.env));
+  }
+
+  /**
+   * Off on an adventure, if the kids are free: `id` picks one (tests and the debug hook),
+   * otherwise they pick something today suits, not the same as last time.
+   */
+  startAdventure(npcs: Npc[], id?: AdventureId): boolean {
+    if (this.adv) return false;
+    const kids = playmates(this.explorer).map((w) => npcs.find((n) => n.who === w));
+    if (!kids.length || kids.some((n) => !n || n.outing || n.attending || n.busyT > 0 || n.spookT > 0)) return false;
+    let def = id ? ADVENTURES.find((a) => a.id === id) : undefined;
+    if (!def) {
+      const pool = this.choices().filter((a) => a.id !== this.lastAdv);
+      if (!pool.length) return false;
+      def = pool[Math.floor(this.rng.next() * pool.length)];
+    }
+    this.lastAdv = def.id;
+    const team = kids as Npc[];
+    this.adv = {
+      def,
+      kids: team,
+      phase: 'gather',
+      t: 0,
+      len: this.rng.range(...def.len),
+      age: 0,
+      joined: false,
+      greeted: false,
+      helloT: 0,
+      chatT: this.rng.range(2, 4),
+      chatI: 0,
+      wp: team.map((_, i) => i),
+      grandpa: 'none',
+      grandpaT: 0,
+    };
+    for (const n of team) {
+      n.outing = 'adventure';
+      n.hold = null;
+      n.target = null;
+      n.path = null;
+      n.busyT = 0;
+    }
+    // One of them has the idea; the other is in.
+    this.say(team[0].who, def.ask);
+    return true;
+  }
+
+  /** The explorer joins in. */
+  joinAdventure(): AdventureDef | null {
+    const a = this.adv;
+    if (!a || a.phase !== 'play' || a.joined) return null;
+    a.joined = true;
+    for (const n of a.kids) n.cheerT = 0.8;
+    return a.def;
+  }
+
+  private updateAdventure(npcs: Npc[], player: Vec, dt: number, quiet: boolean): void {
+    const a = this.adv;
+    if (!a) {
+      this.advT -= dt;
+      if (this.advT <= 0 && !quiet) {
+        if (!this.startAdventure(npcs)) this.advT = this.rng.range(8, 14);
+      }
+      return;
+    }
+    a.age += dt;
+    const g = npcs.find((n) => n.who === 'grandpa');
+    // Called off (a game started, someone went in): everybody back to what they were doing.
+    if (quiet || a.kids.some((n) => n.outing !== 'adventure') || (a.phase === 'gather' && a.age > 70)) {
+      this.endAdventure(g, false);
+      return;
+    }
+    a.helloT = Math.max(0, a.helloT - dt);
+    const paused = !a.joined && a.kids.some((n) => n.attending);
+    if (paused && !a.greeted && a.phase === 'play') {
+      a.greeted = true;
+      a.helloT = SAY_T + 1.5;
+      const k = this.explorer === 'natalie' || this.explorer === 'jay' ? this.explorer : 'grown';
+      const speaker = a.kids.find((n) => n.attending) ?? a.kids[0];
+      this.say(speaker.who, a.def.hello[k]);
+      a.chatT = SAY_T + 1.5;
+    }
+    if (a.phase === 'gather') {
+      let all = true;
+      for (const n of a.kids) {
+        if (n.attending) {
+          all = false;
+          continue;
+        }
+        const spot = a.def.stand[n.who as 'natalie' | 'jay'];
+        if (!(this.walk(n, spot, dt, 72) || dist(n, spot) < 2)) all = false;
+      }
+      if (all) a.phase = 'play';
+      return;
+    }
+    if (a.phase === 'deliver') {
+      const to = a.def.deliver!;
+      let there = false;
+      a.kids.forEach((n, i) => {
+        const spot = { x: to.x + (i ? 26 : -20), y: to.y + 22 };
+        if (this.walk(n, spot, dt, 74) || dist(n, spot) < 2) there = true;
+      });
+      if (there) this.finish(g, to);
+      return;
+    }
+    if (paused) return;
+    a.t += dt;
+    // Back and forth.
+    a.chatT -= dt;
+    if (a.chatT <= 0) {
+      a.chatT = this.rng.range(4.5, 6.5);
+      if (a.kids.length > 1) {
+        const [who, text] = a.def.chatter[a.chatI++ % a.def.chatter.length];
+        if (a.kids.some((n) => n.who === who)) this.say(who, text);
+      } else {
+        const n = a.kids[0];
+        const lines = a.def.solo[n.who as 'natalie' | 'jay'];
+        this.say(n.who, lines[a.chatI++ % lines.length]);
+      }
+    }
+    // Hands busy: building, picking, splashing, drawing.
+    a.kids.forEach((n, i) => {
+      if (a.def.wander) {
+        const pts = a.def.wander;
+        if (n.target || n.busyT > 0) {
+          if (n.target) this.walk(n, n.target, dt, 46);
+          return;
+        }
+        n.idleT -= dt;
+        if (n.idleT > 0) return;
+        n.idleT = this.rng.range(1.2, 2.4);
+        if (this.rng.next() < 0.5) {
+          a.wp[i] = (a.wp[i] + 1 + Math.floor(this.rng.next() * (pts.length - 1))) % pts.length;
+          n.target = { ...pts[a.wp[i]] };
+        } else this.startGesture(n, a.def.gesture, 1.1);
+        return;
+      }
+      if (n.busyT > 0) return;
+      n.idleT -= dt;
+      if (n.idleT > 0) return;
+      n.idleT = this.rng.range(1.4, 2.8);
+      n.faceX = a.def.at.x >= n.x ? 1 : -1;
+      this.startGesture(n, a.def.gesture, a.def.gesture === 'point' ? 1.6 : 0.8);
+      if (dist(n, player) < 600) {
+        if (a.def.id === 'rockTower') this.fx.push({ kind: 'clack', x: a.def.at.x, y: a.def.at.y });
+        else if (a.def.id === 'puddles') this.fx.push({ kind: 'splash', x: n.x, y: n.y });
+        else if (a.def.id === 'leafPile' || a.def.id === 'fort' || a.def.id === 'fairyHouse') this.fx.push({ kind: 'rustle', x: n.x, y: n.y });
+      }
+    });
+    // Grandpa wanders over for a look, now and then (unless he's the one exploring).
+    if (g && a.grandpa === 'none' && a.t > 5) {
+      a.grandpa = 'gone';
+      if (!g.outing && !g.attending && g.spookT <= 0 && dist(g, a.def.at) < 1700 && this.rng.next() < 0.55) {
+        a.grandpa = 'coming';
+        g.outing = 'visit';
+        g.hold = null;
+        g.busyT = 0;
+        g.target = null;
+      }
+    }
+    if (g && g.outing === 'visit' && (a.grandpa === 'coming' || a.grandpa === 'there')) {
+      const spot = { x: a.def.at.x + 74, y: a.def.at.y + 52 };
+      if (a.grandpa === 'coming') {
+        if (!g.attending && (this.walk(g, spot, dt) || dist(g, spot) < 2)) {
+          a.grandpa = 'there';
+          a.grandpaT = 7;
+          g.faceX = a.def.at.x >= g.x ? 1 : -1;
+          this.say('grandpa', a.def.grandpa);
+          g.cheerT = 1;
+          for (const n of a.kids) n.waveT = 1.2;
+        }
+      } else if ((a.grandpaT -= dt) <= 0) this.releaseGrandpa(g);
+    }
+    if (a.t >= a.len) {
+      if (a.def.deliver) {
+        a.phase = 'deliver';
+        for (const n of a.kids) n.target = null;
+      } else this.finish(g, a.def.at);
+    }
+  }
+
+  private finish(g: Npc | undefined, at: Vec): void {
+    const a = this.adv!;
+    this.made.push({ id: a.def.id, joined: a.joined, at: { ...at }, kids: a.kids.map((n) => n.who) });
+    this.endAdventure(g, true);
+  }
+
+  private endAdventure(g: Npc | undefined, done: boolean): void {
+    const a = this.adv;
+    if (!a) return;
+    this.adv = null;
+    this.advT = this.rng.range(done ? 45 : 20, done ? 90 : 40);
+    for (const n of a.kids) {
+      if (n.outing !== 'adventure') continue;
+      n.outing = null;
+      if (done) n.cheerT = 0.9;
+      n.stop = NPC_ROUTINES[n.who][0];
+      n.hold = n.stop.hold;
+      n.stayT = this.rng.range(...n.stop.stay);
+      n.target = { ...n.stop.at };
+    }
+    if (g?.outing === 'visit') this.releaseGrandpa(g);
+  }
+
+  private releaseGrandpa(g: Npc): void {
+    g.outing = null;
+    if (this.adv && this.adv.grandpa !== 'none') this.adv.grandpa = 'gone';
+    this.nextStop(g);
+  }
+
+  /** Something in a kid's hands while they're out: a jar, flowers, a drawing stick. */
+  advProp(n: Npc): KidThing | null {
+    const a = this.adv;
+    if (n.outing !== 'adventure' || !a) return null;
+    switch (a.def.id) {
+      case 'flowers':
+        return a.phase === 'deliver' || a.t > 3 ? 'flowers' : null;
+      case 'fireflies':
+        return a.phase === 'play' && a.t > 2 ? 'fireflies' : 'jar';
+      case 'collect':
+        return 'jar';
+      case 'dirtArt':
+        return 'stick';
+      case 'drawing':
+        return a.phase === 'play' ? 'paper' : null;
+      default:
+        return null;
+    }
   }
 
   /* --- Megan on the mower ---------------------------------------------------------------- */

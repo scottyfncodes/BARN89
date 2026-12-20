@@ -1,11 +1,15 @@
 import type { HatKind, PersonLook } from '../content/cast';
 import { drawHat } from './characters';
+import { drawKidThing, type KidThing } from './keepsakes';
 import { C } from './palette';
+
+const KID_THINGS: readonly string[] = ['jar', 'fireflies', 'flowers', 'stick', 'paper'];
+const isKidThing = (h: HeldItem | undefined): h is KidThing => !!h && KID_THINGS.includes(h);
 
 type Ctx = CanvasRenderingContext2D;
 
 export type PersonAction = 'none' | 'wave' | 'cheer' | 'throw' | 'point';
-export type HeldItem = 'basket' | 'carrot' | 'ball' | 'pail' | 'axe' | 'rake' | 'putter' | 'can' | null;
+export type HeldItem = 'basket' | 'carrot' | 'ball' | 'pail' | 'axe' | 'rake' | 'putter' | 'can' | KidThing | null;
 
 export interface PersonPose {
   x: number;
@@ -835,6 +839,7 @@ function drawPersonRight(ctx: Ctx, L: PersonLook, p: PersonPose): void {
   if (toolHead && (p.hold === 'rake' || p.hold === 'putter')) drawLongTool(ctx, p.hold, back, toolHead);
   arm(ctx, sh.x + 2, sh.y, front.x, front.y, sleeve, L.skin, L.sleeveStripe, !!L.rolledSleeves);
   if (p.hold === 'can') drawWateringCan(ctx, front.x, front.y, p.tool ?? 0, p.clock);
+  else if (isKidThing(p.hold)) drawKidThing(ctx, p.hold, front.x, front.y, p.clock);
   else drawHeld(ctx, p.hold ?? null, front.x, front.y);
 }
 

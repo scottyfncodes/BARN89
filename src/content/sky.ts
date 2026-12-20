@@ -1,5 +1,5 @@
 import { clamp, hash2, lerp, Rng, smoothstep } from '../core/math';
-import { sunsetHour } from './seasons';
+import { seasonOf, sunsetHour } from './seasons';
 
 /**
  * The sky over the homestead: a day that keeps moving while you play, mostly sunny, and some
@@ -118,6 +118,8 @@ export interface Spell {
   end: number;
   /** A rainbow once it clears (rain and storms only). */
   rainbow: boolean;
+  /** Winter: this rain comes down as snow instead (see winterPlan). */
+  snow?: boolean;
 }
 
 /** How long each kind of spell lasts, in seconds. Storms are short; sunshine is long. */
@@ -157,6 +159,18 @@ export function weatherPlan(seed: number, seconds = 4 * 3600): Spell[] {
   return out;
 }
 
+/** How many of winter's quiet rains come down as snow. Snow is a treat in Texas, not a habit. */
+export const SNOW_SHARE = 0.4;
+
+/**
+ * Winter's version of a plan: some of the gentle rains (never a storm's tail) fall as snow.
+ * The rest of the plan is left exactly as it was.
+ */
+export function winterPlan(plan: readonly Spell[], seed: number): Spell[] {
+  const rng = new Rng(seed ^ 0x5a5a);
+  return plan.map((s, i) => (s.kind === 'rain' && plan[i - 1]?.kind !== 'storm' && rng.next() < SNOW_SHARE ? { ...s, snow: true, rainbow: false } : s));
+}
+
 export interface Weather {
   kind: WeatherKind;
   /** Cloud cover 0..1 (dims and cools the light a little). */
@@ -172,6 +186,10 @@ export interface Weather {
   /** Lightning brightness right now, 0..1, and which flash it is (for the thunder). */
   flash: number;
   flashN: number;
+  /** Snow falling, 0..1 (winter only; rain is 0 while it snows). */
+  snow: number;
+  /** A dusting of snow on the ground, 0..1: builds while it snows, melts off after. */
+  cover: number;
 }
 
 const LEVEL: Record<WeatherKind, { cloud: number; rain: number; storm: number }> = {
@@ -183,6 +201,8 @@ const LEVEL: Record<WeatherKind, { cloud: number; rain: number; storm: number }>
 const WET_UP = 1 / 50;
 const WET_DOWN = 1 / 260;
 const RAINBOW_LEN = 70;
+const COVER_UP = 1 / 80;
+const COVER_DOWN = 1 / 200;
 
 export function weatherAt(plan: readonly Spell[], t: number): Weather {
   let i = plan.findIndex((s) => t < s.end);
@@ -190,25 +210,31 @@ export function weatherAt(plan: readonly Spell[], t: number): Weather {
   const s = plan[i];
   const prev = plan[i - 1];
   const next = plan[i + 1];
-  const here = LEVEL[s.kind];
   // Blend in from the last spell and out into the next.
   const kIn = prev ? smoothstep((t - s.start) / BLEND + 0.5) : 1;
   const kOut = next ? smoothstep((s.end - t) / BLEND + 0.5) : 1;
-  const from = prev ? LEVEL[prev.kind] : here;
-  const to = next ? LEVEL[next.kind] : here;
-  const lv = (key: 'cloud' | 'rain' | 'storm') => {
-    let v = lerp(from[key], here[key], kIn);
-    v = lerp(to[key], v, kOut);
+  // Snow spells: the rain's level, falling as snow.
+  const lvl = (sp: Spell | undefined, key: 'cloud' | 'rain' | 'storm' | 'snow') =>
+    !sp ? 0 : key === 'snow' ? (sp.snow ? LEVEL.rain.rain : 0) : key === 'rain' && sp.snow ? 0 : key === 'cloud' && sp.snow ? 0.75 : LEVEL[sp.kind][key];
+  const lv = (key: 'cloud' | 'rain' | 'storm' | 'snow') => {
+    const h = lvl(s, key);
+    let v = lerp(prev ? lvl(prev, key) : h, h, kIn);
+    v = lerp(next ? lvl(next, key) : h, v, kOut);
     return v;
   };
   // Wetness, worked through the spells so far.
   let wet = 0;
+  let cover = 0;
   for (let j = 0; j <= i; j++) {
     const sp = plan[j];
     const end = Math.min(t, sp.end);
     const len = Math.max(0, end - sp.start);
-    if (sp.kind === 'rain' || sp.kind === 'storm') wet = Math.min(1, wet + len * WET_UP * (sp.kind === 'storm' ? 1.5 : 1));
-    else wet = Math.max(0, wet - len * WET_DOWN);
+    if (sp.snow) cover = Math.min(1, cover + len * COVER_UP);
+    else if (sp.kind === 'rain' || sp.kind === 'storm') wet = Math.min(1, wet + len * WET_UP * (sp.kind === 'storm' ? 1.5 : 1));
+    else {
+      wet = Math.max(0, wet - len * WET_DOWN);
+      cover = Math.max(0, cover - len * COVER_DOWN);
+    }
   }
   // A rainbow just after rain clears.
   let rainbow = 0;
@@ -229,7 +255,7 @@ export function weatherAt(plan: readonly Spell[], t: number): Weather {
       flashN = i * 1000 + slot;
     }
   }
-  return { kind: s.kind, cloud: lv('cloud'), rain: lv('rain'), storm, wet, rainbow, flash, flashN };
+  return { kind: s.kind, cloud: lv('cloud'), rain: lv('rain'), storm, wet, rainbow, flash, flashN, snow: lv('snow'), cover };
 }
 
 /** Seconds of each kind of weather in a plan, from `from` to `to`. */
@@ -244,7 +270,7 @@ export function weatherShares(plan: readonly Spell[], from: number, to: number):
 /* ---------------------------------------------------------------------------------------- */
 
 const TIME_PARAM: Record<string, number> = { dawn: 0.005, morning: 0.12, noon: 0.32, afternoon: 0.5, golden: 0.82, sunset: 0.88, night: 0.95 };
-const CLEAR: Weather = { kind: 'sunny', cloud: 0, rain: 0, storm: 0, wet: 0, rainbow: 0, flash: 0, flashN: -1 };
+export const CLEAR: Weather = { kind: 'sunny', cloud: 0, rain: 0, storm: 0, wet: 0, rainbow: 0, flash: 0, flashN: -1, snow: 0, cover: 0 };
 
 /**
  * The sky as the app runs it: the day moving round, the weather plan for today, and switches
@@ -257,7 +283,7 @@ export class Sky {
   t = 0;
   readonly plan: Spell[];
   /** A fixed kind of weather (from `?weather=`), held for as long as the page is open. */
-  readonly forced: WeatherKind | null;
+  readonly forced: WeatherKind | 'snow' | null;
   /** The time of day stays put (`?time=` given). */
   readonly frozen: boolean;
 
@@ -267,10 +293,11 @@ export class Sky {
     this.frozen = !!time && time in TIME_PARAM;
     this.pos = this.frozen ? TIME_PARAM[time!] : dayPosFor(now);
     const w = q.get('weather');
-    this.forced = w === 'sunny' || w === 'cloudy' || w === 'rain' || w === 'storm' ? w : null;
-    // Same day, same weather: the plan is seeded by the date.
+    this.forced = w === 'sunny' || w === 'cloudy' || w === 'rain' || w === 'storm' || w === 'snow' ? w : null;
+    // Same day, same weather: the plan is seeded by the date. Winter turns some rain to snow.
     const seed = now.getFullYear() * 1000 + now.getMonth() * 40 + now.getDate();
-    this.plan = weatherPlan(seed);
+    const plan = weatherPlan(seed);
+    this.plan = seasonOf(now) === 'winter' ? winterPlan(plan, seed) : plan;
   }
 
   update(dt: number): void {
@@ -291,6 +318,7 @@ export class Sky {
   }
 
   get weather(): Weather {
+    if (this.forced === 'snow') return { ...CLEAR, kind: 'rain', cloud: 0.75, snow: LEVEL.rain.rain, cover: 1 };
     if (this.forced) {
       const lv = LEVEL[this.forced];
       const wet = this.forced === 'rain' || this.forced === 'storm' ? 1 : 0;
