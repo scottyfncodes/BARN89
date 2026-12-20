@@ -2249,6 +2249,59 @@ export function drawProp(ctx: Ctx, p: PropDef, clock: number): void {
       ctx.stroke();
       break;
     }
+    case 'tackle': {
+      ctx.beginPath();
+      ctx.ellipse(x + 1, y + 2, 17, 4.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = C.shadow;
+      ctx.fill();
+      // Two cane poles propped in a forked stick, tips out over the water.
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y);
+      ctx.lineTo(x - 6, y - 15);
+      ctx.moveTo(x - 6, y - 15);
+      ctx.lineTo(x - 10, y - 21);
+      ctx.moveTo(x - 6, y - 15);
+      ctx.lineTo(x - 2, y - 21);
+      ctx.stroke();
+      ctx.strokeStyle = '#8a6a42';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      for (const [tx, ty] of [[-40, -44], [-33, -50]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(x + 14, y - 1);
+        ctx.quadraticCurveTo(x - 8, y - 18, x + tx, y + ty);
+        ctx.strokeStyle = C.ink;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.strokeStyle = '#d9b46a';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = C.ink;
+      // Tackle box, lid latched.
+      ctx.beginPath();
+      ctx.roundRect(x - 1, y - 9, 17, 9, 1.5);
+      ctx.fillStyle = '#4f7d5a';
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 1, y - 6);
+      ctx.lineTo(x + 16, y - 6);
+      ctx.moveTo(x + 5, y - 9);
+      ctx.quadraticCurveTo(x + 7.5, y - 13, x + 10, y - 9);
+      ctx.stroke();
+      ctx.fillStyle = '#e8d6ad';
+      ctx.fillRect(x + 6.4, y - 6.8, 2.2, 2.4);
+      // Bait can.
+      ctx.beginPath();
+      ctx.roundRect(x - 16, y - 8, 7, 8, 1);
+      ctx.fillStyle = '#b8382c';
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
     case 'ballBucket': {
       ctx.beginPath();
       ctx.ellipse(x + 2, y + 2, 13, 4, 0, 0, Math.PI * 2);

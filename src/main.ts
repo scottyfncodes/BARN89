@@ -10,6 +10,7 @@ import type { GameScene, SceneContext, SceneResult } from './app/scene';
 import { PuttPartyScene } from './app/puttPartyScene';
 import { BattingScene } from './app/battingScene';
 import { HoopsScene } from './app/hoopsScene';
+import { FishingScene } from './app/fishingScene';
 import { PassingScene } from './app/passingScene';
 import { PuttScene } from './app/puttScene';
 import { VolleyScene } from './app/volleyScene';
@@ -21,6 +22,7 @@ import { joinRounds } from './games/putt/party';
 import { PUTT_ROUNDS } from './games/putt/putt';
 import { BATTING_ROUNDS } from './games/sports/batting';
 import { HOOPS_ROUNDS } from './games/sports/hoops';
+import { FISHING_ROUNDS } from './games/fishing/fishing';
 import { PASSING_ROUNDS } from './games/sports/passing';
 import { VOLLEY_ROUNDS } from './games/sports/volley';
 import { Sfx } from './audio/sfx';
@@ -40,12 +42,17 @@ import {
   REWARDS,
   rewardUnlocked,
   RIDE_IDS,
+  nextWheels,
   rideUnlocked,
+  setWheels,
   totalStars,
   unlockedRewards,
+  wheelsFor,
+  wheelsOn,
   type GameId,
 } from './content/activities';
-import { RIDES, rideForRace, rideOf, type RideId } from './content/rides';
+import { BIKES, RIDES, rideForRace, WHEELS_NOUN, wheelsSpec, type RideId, type WheelsId } from './content/rides';
+import { drawRide, RIDE_BOX } from './render/vehicles';
 import { PIECES } from './content/blueStar';
 import { greeting, PERKS } from './content/explorers';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, PRESENTS, type FamilyId, type HatKind } from './content/cast';
@@ -164,17 +171,17 @@ function applyLook(): void {
   if (c.mower !== 'red' && !u.has(`mower-${c.mower}`)) c.mower = 'red';
   if (c.ride && !u.has('ride-deputy')) c.ride = false;
   for (const id of RIDE_IDS) if (c[id] && !u.has(id)) c[id] = false;
-  // The explorer rides their own ride when it's switched on; in a race, everyone rides the race's.
+  // The explorer rides whatever they have out (their own ride, or a kid's bicycle); in a race, everyone rides the race's.
   const m = hub.mission;
-  const own = rideOf(store.data.explorer);
   // Barrels are run on foot (Mom's rules).
-  const ride: RideId | null = m?.kind === 'race' ? m.ride : m?.kind === 'barrels' ? null : own && c[own.id] && u.has(own.id) ? own.id : null;
+  const ride: WheelsId | null = m?.kind === 'race' ? m.ride : m?.kind === 'barrels' ? null : wheelsOn(store.data, store.data.explorer);
   hub.raceOpen = RIDE_IDS.some((id) => rideUnlocked(store.data, id));
   hub.ride = ride;
   hubView.ride = ride;
-  hub.speedBase = ride ? RIDES[ride].speed : 260;
+  hub.speedBase = ride ? wheelsSpec(ride).speed : 260;
   hub.player.maxSpeed = hub.speedBase;
-  hub.player.accel = ride ? RIDES[ride].accel : undefined;
+  hub.player.accel = ride ? wheelsSpec(ride).accel : undefined;
+  paintWheels();
   hubView.decor = decor();
   hubView.hat = explorerHat();
   hubView.mowerPaint = c.mower;
@@ -387,7 +394,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'scrapbook', 'field', 'gift', 'party', 'turn', 'card'];
 
 function syncScreens(): void {
-  document.body.dataset.scene = mode === 'game' && game instanceof WoodScene ? 'woodpile' : mode;
+  document.body.dataset.scene = mode !== 'game' ? mode : game instanceof WoodScene ? 'woodpile' : game instanceof FishingScene ? 'fishing' : mode;
   const topId = top() ?? null;
   const covered = !!topId;
   for (const id of SCREENS) show($(id), id === topId || (id === 'title' && mode === 'title' && !covered));
@@ -400,9 +407,12 @@ function syncScreens(): void {
   show($('hub-wild'), !m);
   show($('prompt'), inHub && !covered && !!hub.nearStation && !m);
   show($('act-btn'), inHub && !covered && !!hub.action);
+  // Hop on and off between things, not in the middle of one.
+  show($('wheels-btn'), inHub && !covered && !m && !hub.gathered && !hub.family.moto?.player && !!$('wheels-btn').dataset.wheels);
   controls.enabled = !covered && (mode === 'hub' || (mode === 'game' && !paused && !(game instanceof WoodScene) && !(game instanceof PuzzleScene) && !(game instanceof WorkshopScene)));
-  // Puzzles and the workshop take raw touches: drag a bale, tap a pipe, sand and paint.
-  controls.pointerMode = mode === 'game' && (game instanceof PuzzleScene || game instanceof WorkshopScene) && !covered && !paused && !resultsUp;
+  // Puzzles, the workshop, Go Long and fishing take raw touches: drag a bale, sand and paint, tap a spot, hold to reel.
+  controls.pointerMode =
+    mode === 'game' && (game instanceof PuzzleScene || game instanceof WorkshopScene || game instanceof PassingScene || game instanceof FishingScene) && !covered && !paused && !resultsUp;
   if (covered || mode !== 'game' || paused) {
     hint.set(null);
     if (mode === 'game') controls.reset();
@@ -1217,7 +1227,10 @@ function hubFrame(dt: number): void {
     if (hub.nearStation || stack.length || hub.family.moto?.player) hint.set(null);
     else if (!hub.mission && playT < 14 && !controls.moved) hint.set('<em>Drag anywhere</em> to walk around the homestead.');
     else if (!hub.mission && playT > 4 && playT < 18 && !hub.nearStation && totalStars(store.data) === 0) hint.set('Look for the <em>glowing rings</em>. Each family member has a game.');
-    else hint.set(null);
+    else if (!hub.mission && playT > 18 && playT < 30 && !$('wheels-btn').hidden && !store.data.seen.includes(`wheels-${hub.explorer}`)) {
+      const w = $('wheels-btn').dataset.wheels as WheelsId;
+      hint.set(hub.ride ? `Rather walk? Tap the <em>${WHEELS_NOUN[w]}</em> button, top right, to hop off.` : `Fancy a ride? Tap the <em>${WHEELS_NOUN[w]}</em> button, top right, to hop on.`);
+    } else hint.set(null);
   }
   // Coyotes, way off past the creek, on golden evenings.
   if (!top && hubView.decor.evening && !hub.mission) {
@@ -1588,8 +1601,48 @@ function buildField(): void {
 /** What's left to unlock a ride, e.g. "2/3 Yard Boss stars". */
 function rideNeed(id: RideId): string {
   const u = RIDES[id].unlock;
-  return `${Math.min(u.stars, activityStars(store.data, u.game).got)}/${u.stars} ${u.label} stars`;
+  return u ? `${Math.min(u.stars, activityStars(store.data, u.game).got)}/${u.stars} ${u.label} stars` : '';
 }
+
+/** Whose a ride or a bicycle in the Rewards list is, and what it is. */
+function rewardWheels(r: { id: string; how?: string }): { who: FamilyId; w: WheelsId } {
+  return r.how === 'bike' ? { who: r.id.replace('bike-', '') as FamilyId, w: 'bike' } : { who: RIDES[r.id as RideId].owner, w: r.id as RideId };
+}
+
+/**
+ * The ride button under the menu: whoever is exploring hops on and off their wheels with it
+ * (a kid with a bicycle and a ride goes round all three: on foot, bicycle, ride).
+ */
+function paintWheels(): void {
+  const who = store.data.explorer;
+  const on = wheelsOn(store.data, who);
+  const shown = on ?? wheelsFor(store.data, who)[0];
+  const btn = $('wheels-btn');
+  btn.dataset.wheels = shown ?? '';
+  if (!shown) return;
+  btn.classList.toggle('on', !!on);
+  btn.setAttribute('aria-pressed', String(!!on));
+  btn.setAttribute('aria-label', on ? `Riding the ${WHEELS_NOUN[shown]}. Tap to change.` : `Ride the ${WHEELS_NOUN[shown]}`);
+  const cv = $<HTMLCanvasElement>('wheels-ico');
+  const size = 36;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = cv.height = size * dpr;
+  const g = cv.getContext('2d')!;
+  const box = RIDE_BOX[shown];
+  const k = Math.min((size - 4) / box.w, (size - 4) / box.h);
+  g.setTransform(dpr * k, 0, 0, dpr * k, (dpr * size) / 2, dpr * (size / 2 + (box.h * k) / 2 - 1));
+  g.clearRect(-size, -size * 4, size * 2, size * 8);
+  drawRide(g, shown, 0, 0, 1, false, 0.6, BIKES[who]);
+  drawRide(g, shown, 0, 0, 1, true, 0.6, BIKES[who]);
+}
+$('wheels-btn').addEventListener('click', () => {
+  const who = store.data.explorer;
+  sfx.click();
+  setWheels(store.data, who, nextWheels(store.data, who));
+  store.addTo('seen', `wheels-${who}`);
+  store.save();
+  applyLook();
+});
 
 function buildRewards(): void {
   const s = store.data;
@@ -1624,8 +1677,9 @@ function buildRewards(): void {
         control = `<button class="toggle ${c.mower === paint ? 'on' : ''}" data-mower="${paint}">${c.mower === paint ? 'In use' : 'Use'}</button>`;
       } else if (r.kind === 'ride') control = `<button class="toggle ${c.ride ? 'on' : ''}" data-flag="ride">${c.ride ? 'On' : 'Off'}</button>`;
       else if (r.kind === 'vehicle') {
-        const on = c[r.id as RideId];
-        control = `<button class="toggle ${on ? 'on' : ''}" data-flag="${r.id}">${on ? 'On' : 'Off'}</button>`;
+        const { who, w } = rewardWheels(r);
+        const on = wheelsOn(s, who) === w;
+        control = `<button class="toggle ${on ? 'on' : ''}" data-wheels="${r.id}">${on ? 'On' : 'Off'}</button>`;
       }
       else if (r.id === 'evening' || r.id === 'holiday' || r.id === 'silly' || r.id === 'bandanas') control = `<button class="toggle ${c[r.id] ? 'on' : ''}" data-flag="${r.id}">${c[r.id] ? 'On' : 'Off'}</button>`;
       else control = '<span class="have">Done</span>';
@@ -1656,8 +1710,19 @@ function buildRewards(): void {
   ul.querySelectorAll<HTMLElement>('[data-flag]').forEach((b) =>
     b.addEventListener('click', () => {
       sfx.click();
-      const f = b.dataset.flag as 'ride' | 'evening' | 'holiday' | 'silly' | 'bandanas' | RideId;
+      const f = b.dataset.flag as 'ride' | 'evening' | 'holiday' | 'silly' | 'bandanas';
       c[f] = !c[f];
+      store.save();
+      applyLook();
+      buildRewards();
+    }),
+  );
+  // A ride and a bicycle are one or the other: switching one on parks the other.
+  ul.querySelectorAll<HTMLElement>('[data-wheels]').forEach((b) =>
+    b.addEventListener('click', () => {
+      sfx.click();
+      const { who, w } = rewardWheels(REWARDS.find((r) => r.id === b.dataset.wheels)!);
+      setWheels(s, who, wheelsOn(s, who) === w ? null : w);
       store.save();
       applyLook();
       buildRewards();
@@ -1886,6 +1951,7 @@ function makeScene(id: string): GameScene | null {
   if (c.game === 'volley') return new VolleyScene(ctx, VOLLEY_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
   if (c.game === 'batting') return new BattingScene(ctx, BATTING_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
   if (c.game === 'passing') return new PassingScene(ctx, PASSING_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
+  if (c.game === 'fishing') return new FishingScene(ctx, FISHING_ROUNDS.find((r) => r.id === id)!, who, explorerHat());
   return null;
 }
 

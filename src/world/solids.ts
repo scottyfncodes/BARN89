@@ -67,6 +67,7 @@ export function propSolid(p: PropDef): Shape | null {
     case 'venueSign':
       return { kind: 'segment', ax: p.x - 44, ay: p.y, bx: p.x + 44, by: p.y, r: 6 };
     case 'ballBucket':
+    case 'tackle':
       return { kind: 'circle', x: p.x, y: p.y, r: 8 };
     default:
       return null;
@@ -108,6 +109,13 @@ export function buildSolids(map: RanchMap): Shape[] {
     if (s) out.push(s);
     out.push(...propExtraSolids(p));
   }
+  // Nobody wades: a pool is a capsule along its long axis.
+  for (const a of map.areas) {
+    const s = a.shape;
+    if (a.kind !== 'water' || s.type !== 'ellipse') continue;
+    const half = Math.max(0, s.rx - s.ry);
+    out.push({ kind: 'segment', ax: s.x - half, ay: s.y, bx: s.x + half, by: s.y, r: Math.min(s.rx, s.ry) });
+  }
   out.push(...map.extraSolids);
   return out;
 }
@@ -135,6 +143,13 @@ export function pruneTrees(map: RanchMap, trees: TreeDef[]): TreeDef[] {
       if (t.x > r.x - pad && t.x < r.x + r.w + pad && t.y > r.y - pad && t.y < r.y + r.h + pad) return false;
     }
     for (const p of map.pens) if (Math.hypot(t.x - p.x, t.y - p.y) < p.r + pad) return false;
+    for (const a of map.areas) {
+      const s = a.shape;
+      if (a.kind !== 'water' || s.type !== 'ellipse') continue;
+      // Nothing growing in the pool or on its bank, and nothing just south of it tall enough to hide the water.
+      if (((t.x - s.x) / (s.rx + pad + 14)) ** 2 + ((t.y - s.y) / (s.ry + pad + 14)) ** 2 < 1) return false;
+      if (Math.abs(t.x - s.x) < s.rx + t.r * 0.6 && t.y > s.y && t.y - t.r * 1.9 < s.y + s.ry - 24) return false;
+    }
     for (const c of map.collectibles) if (Math.hypot(t.x - c.x, t.y - c.y) < pad + 24) return false;
     for (const p of map.props) {
       const half = p.kind === 'festoon' ? (p.w ?? 200) / 2 : (p.w ?? 30) / 2;

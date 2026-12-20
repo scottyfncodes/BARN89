@@ -20,8 +20,8 @@ export interface RideDef {
   rivalSpeed: number;
   /** Seconds for 3 and 2 stars (two laps). */
   starTimes: [number, number];
-  /** Stars in the owner's own game that unlock it. */
-  unlock: { game: 'kitten' | 'mower' | 'rounds' | 'woodpile' | 'putt'; stars: number; label: string };
+  /** Stars in the owner's own game that unlock it. Left out, it is theirs from the start. */
+  unlock?: { game: 'kitten' | 'mower' | 'rounds' | 'woodpile' | 'putt'; stars: number; label: string };
 }
 
 export const RIDES: Record<RideId, RideDef> = {
@@ -88,11 +88,42 @@ export const RIDES: Record<RideId, RideDef> = {
     stand: 'natalie',
     rivalSpeed: 273,
     starTimes: [23.1, 26.3],
-    unlock: { game: 'putt', stars: 3, label: 'Putt-Putt' },
+    // His from the start: Grandpa drives it whenever he likes.
   },
 };
 
 export const RIDE_IDS = Object.keys(RIDES) as RideId[];
+
+/** Anything a person can be riding round the homestead: one of the raced rides, or a bicycle. */
+export type WheelsId = RideId | 'bike';
+
+export interface BikeDef {
+  name: string;
+  frame: string;
+  /** Natalie's has a basket on the bars. */
+  basket?: boolean;
+}
+
+/**
+ * The kids' bicycles: theirs from the start, no stars needed, and never raced. Each is painted to
+ * match its owner's other ride (her teal scooter, his blue truck).
+ */
+export const BIKES: Partial<Record<FamilyId, BikeDef>> = {
+  natalie: { name: "Natalie's bicycle", frame: '#3fb6c9', basket: true },
+  jay: { name: "Jay's bicycle", frame: '#2f7fd6' },
+};
+
+/** Quicker than walking (260), not as quick as the scooter. */
+export const BIKE_SPEED = 335;
+export const BIKE_ACCEL = 8;
+
+/** What to call each one in a sentence. */
+export const WHEELS_NOUN: Record<WheelsId, string> = { bike: 'bicycle', scooter: 'e-scooter', truck: 'monster truck', rider: 'riding mower', dirtbike: 'dirt bike', golfcart: 'golf cart' };
+
+/** Top speed and pick-up of whatever is being ridden. */
+export function wheelsSpec(w: WheelsId): { speed: number; accel: number } {
+  return w === 'bike' ? { speed: BIKE_SPEED, accel: BIKE_ACCEL } : RIDES[w];
+}
 
 /** The ride a race challenge uses. */
 export function rideForRace(challenge: string): RideDef {

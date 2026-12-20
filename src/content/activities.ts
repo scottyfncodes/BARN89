@@ -1,9 +1,9 @@
 import type { SaveData } from '../core/save';
 import type { FamilyId, HatKind } from './cast';
-import { RIDE_IDS, RIDES, rideForRace, type RideId } from './rides';
+import { BIKES, RIDE_IDS, RIDES, rideForRace, rideOf, type RideId, type WheelsId } from './rides';
 import { SPECIES_COUNT } from './wildlife';
 
-export type GameId = 'kitten' | 'mower' | 'woodpile' | 'rounds' | 'hunt' | 'race' | 'putt' | 'puzzle' | 'barrels' | 'seek' | 'hoops' | 'volley' | 'batting' | 'passing';
+export type GameId = 'kitten' | 'mower' | 'woodpile' | 'rounds' | 'hunt' | 'race' | 'putt' | 'puzzle' | 'barrels' | 'seek' | 'hoops' | 'volley' | 'batting' | 'passing' | 'fishing';
 
 export interface Challenge {
   id: string;
@@ -194,6 +194,19 @@ export const ACTIVITIES: Activity[] = [
       { id: 'batting-2', game: 'batting', name: 'Over the Fence', blurb: 'Twelve pitches, and only home runs count.' },
     ],
   },
+  {
+    id: 'fishing',
+    title: 'Creek Fishing',
+    who: 'grandpa',
+    line: "They're biting down at the creek. Grab a pole?",
+    // On the bank of the fishing hole, down the trail past the creek shed (see FISHING_HOLE in world/ranch.ts).
+    station: { x: 462, y: 2534 },
+    fixed: true,
+    challenges: [
+      { id: 'fishing-1', game: 'fishing', name: 'Eight Worms', blurb: 'Eight worms in the can. Weigh the stringer when they are gone.' },
+      { id: 'fishing-2', game: 'fishing', name: 'Keepers Only', blurb: 'Six worms, and nothing under a pound counts.' },
+    ],
+  },
 ];
 
 /** How-to lines shown on each activity's intro card (HTML, <b> for verbs). */
@@ -275,6 +288,12 @@ export const HOWTO: Record<GameId, string[]> = {
     '<b>Tap the spot</b> where the ball should come down. A long throw hangs in the air, so aim for where the runner is <b>going</b>.',
     'A ball that lands nearer a dog than a runner belongs to the dog.',
     'Stars are for catches. Deep ones and touchdowns score more points.',
+  ],
+  fishing: [
+    '<b>Tap the water</b> to drop your worm there. A fish that swims close to a still worm comes for a look.',
+    'A twitch is only a nibble. When the bobber goes <b>under</b>, tap to set the hook.',
+    '<b>Hold</b> to reel. When the fish runs, <b>let go</b> until it tires, or the line snaps. Never leave the line slack for long.',
+    'Sunfish stay near the top, bass in the middle, catfish on the bottom. A bobber landing on a bass sends it off.',
   ],
   hunt: [
     'Grandpa gives you a clue. Find the spot, and the lost thing will glint when you are close.',
@@ -359,7 +378,9 @@ export const REWARDS: Reward[] = [
   { id: 'truck', name: RIDES.truck.name, desc: 'Jay drives it all over the homestead whenever he is the one exploring. Monster truck races open up too.', how: 'ride', kind: 'vehicle' },
   { id: 'rider', name: RIDES.rider.name, desc: 'Mom putters around the homestead on it whenever she is the one exploring. Lawn mower races open up too.', how: 'ride', kind: 'vehicle' },
   { id: 'dirtbike', name: RIDES.dirtbike.name, desc: 'Dad rides it round the homestead whenever he is the one exploring. Dirt bike races open up too.', how: 'ride', kind: 'vehicle' },
-  { id: 'golfcart', name: RIDES.golfcart.name, desc: 'Grandpa drives it round the homestead whenever he is the one exploring. Golf cart races open up too.', how: 'ride', kind: 'vehicle' },
+  { id: 'golfcart', name: RIDES.golfcart.name, desc: 'His from the start. Grandpa drives it round the homestead whenever he likes, and the Golf Cart Race is open to everyone.', how: 'ride', kind: 'vehicle' },
+  { id: 'bike-natalie', name: BIKES.natalie!.name, desc: 'Hers from the start. Natalie pedals round the homestead whenever she feels like it.', how: 'bike', kind: 'vehicle' },
+  { id: 'bike-jay', name: BIKES.jay!.name, desc: 'His from the start. Jay pedals round the homestead whenever he feels like it.', how: 'bike', kind: 'vehicle' },
   { id: 'hat-beanie', name: 'Barn cat beanie', desc: 'Pet every barn cat on the homestead.', how: 'pets', kind: 'hat', hat: 'beanie' },
   { id: 'bulbs', name: 'Fixed string lights', desc: "Finish Grandpa's Treasure Hunt. Every old bulb at Barn 89 shines again.", how: 'hunt', kind: 'decor' },
   { id: 'hat-boonie', name: 'Field hat', desc: 'Fill the Big Country Field Guide. A proper bush hat with a feather in it.', how: 'wildlife', kind: 'hat', hat: 'boonie' },
@@ -367,13 +388,38 @@ export const REWARDS: Reward[] = [
   { id: 'bandanas', name: 'Christmas bandanas', desc: "A present for each of you under Grandpa's porch tree, from Christmas morning. Open yours and wear what is inside.", how: 'presents', kind: 'decor' },
 ];
 
-/** Stars in Kitten Cowgirl (Natalie's game) that unlock her e-scooter. */
-export const SCOOTER_STARS = RIDES.scooter.unlock.stars;
-
-/** Each ride unlocks with stars in its owner's own game. */
+/** Each ride unlocks with stars in its owner's own game (Grandpa's golf cart needs none). */
 export function rideUnlocked(s: SaveData, id: RideId): boolean {
   const u = RIDES[id].unlock;
-  return activityStars(s, u.game).got >= u.stars;
+  return !u || activityStars(s, u.game).got >= u.stars;
+}
+
+/** What `who` could be riding right now: a kid's bicycle, then their own ride once it is unlocked. */
+export function wheelsFor(s: SaveData, who: FamilyId): WheelsId[] {
+  const own = rideOf(who);
+  return [...(BIKES[who] ? (['bike'] as const) : []), ...(own && rideUnlocked(s, own.id) ? [own.id] : [])];
+}
+
+/** What `who` has out (their own ride wins over a bicycle), or null on foot. */
+export function wheelsOn(s: SaveData, who: FamilyId): WheelsId | null {
+  const own = rideOf(who);
+  if (own && s.cosmetics[own.id] && rideUnlocked(s, own.id)) return own.id;
+  return BIKES[who] && s.cosmetics.bikes.includes(who) ? 'bike' : null;
+}
+
+/** Put `who` on `w` (or back on foot): one thing at a time. */
+export function setWheels(s: SaveData, who: FamilyId, w: WheelsId | null): void {
+  const own = rideOf(who);
+  if (own) s.cosmetics[own.id] = w === own.id;
+  s.cosmetics.bikes = s.cosmetics.bikes.filter((id) => id !== who);
+  if (w === 'bike' && BIKES[who]) s.cosmetics.bikes.push(who);
+}
+
+/** The ride button's next step: on foot, then each thing they can ride in turn, then on foot again. */
+export function nextWheels(s: SaveData, who: FamilyId): WheelsId | null {
+  const all = wheelsFor(s, who);
+  const on = wheelsOn(s, who);
+  return on === null ? (all[0] ?? null) : (all[all.indexOf(on) + 1] ?? null);
 }
 
 export { RIDE_IDS };
@@ -389,6 +435,7 @@ export function rewardUnlocked(s: SaveData, r: Reward): boolean {
   if (r.how === 'hatday') return s.hatDay;
   if (r.how === 'presents') return s.presents.length > 0;
   if (r.how === 'ride') return rideUnlocked(s, r.id as RideId);
+  if (r.how === 'bike') return true;
   return false;
 }
 

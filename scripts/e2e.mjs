@@ -151,6 +151,20 @@ async function portrait() {
   await page.waitForTimeout(600);
   check('explore enters the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
   check('homestead HUD visible', await visible(page, '#hub-hud'));
+  // Grandpa's golf cart is his from the start, and the ride button puts him on it or off it.
+  const wheels = () => page.evaluate(() => ({ ride: window.__b89.hub.ride, pressed: document.getElementById('wheels-btn').getAttribute('aria-pressed'), shown: !document.getElementById('wheels-btn').hidden }));
+  const cart = await wheels();
+  check('Grandpa starts out in his golf cart, with the ride button showing it', cart.ride === 'golfcart' && cart.pressed === 'true' && cart.shown, JSON.stringify(cart));
+  await tap(page, '#wheels-btn');
+  await page.waitForTimeout(150);
+  const afoot = await wheels();
+  check('a tap on the ride button and he walks', afoot.ride === null && afoot.pressed === 'false' && afoot.shown, JSON.stringify(afoot));
+  await tap(page, '#wheels-btn');
+  await page.waitForTimeout(150);
+  check('another tap and he is back in the cart', (await wheels()).ride === 'golfcart');
+  await page.screenshot({ path: `${OUT}/p-cart.png` });
+  await tap(page, '#wheels-btn');
+  await page.waitForTimeout(150);
   await page.waitForTimeout(600);
   check('the bluebird has settled somewhere near the explorer', await b89(page, () => { const h = window.__b89.hub; const b = h.bluebird; return Math.hypot(b.x - h.player.x, b.y - h.player.y) < 320; }));
   const p0 = await b89(page, () => ({ x: window.__b89.hub.player.x, y: window.__b89.hub.player.y }));
@@ -162,7 +176,7 @@ async function portrait() {
   // Board and map.
   await page.click('#hub-hud [data-open="board"]');
   check('activity board opens', await visible(page, '#board'));
-  check('board lists all fourteen activities', (await page.locator('#board-list li').count()) === 14);
+  check('board lists all fifteen activities', (await page.locator('#board-list li').count()) === 15);
   check('board shows Hat Day progress for all five', (await page.locator('#hatday-list li').count()) === 5);
   await page.screenshot({ path: `${OUT}/p-board.png` });
   await page.click('#board [data-close]');
@@ -261,8 +275,8 @@ async function portrait() {
   await tap(page, '#home-btn');
   check('results return to the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
 
-  // The barn and arena games. Each station offers its game where it stands.
-  for (const [id, x, y] of [['hoops', 1642, 2800], ['passing', 1952, 2826], ['volley', 1492, 2016], ['batting', 1930, 1596]]) {
+  // The barn and arena games, and the fishing hole. Each station offers its game where it stands.
+  for (const [id, x, y] of [['hoops', 1642, 2800], ['passing', 1952, 2826], ['volley', 1492, 2016], ['batting', 1930, 1596], ['fishing', 462, 2534]]) {
     await b89(page, ([x, y]) => window.__b89.hub.teleport(x, y), [x, y]);
     await page.waitForTimeout(300);
     check(`the ${id} station offers its game`, (await b89(page, () => window.__b89.hub.nearStation?.id)) === id);
@@ -296,6 +310,22 @@ async function portrait() {
   await page.waitForTimeout(100);
   check('Go Long: a tap on the field throws the ball', (await b89(page, () => window.__b89.game.game.ball !== null)));
   await page.screenshot({ path: `${OUT}/p-passing.png` });
+  // A pause must not leave the field deaf to taps.
+  await tap(page, '#pause-btn');
+  await tap(page, '#resume-btn');
+  await page.waitForFunction(() => window.__b89.game.game.phase === 'live' && window.__b89.game.game.ball === null, null, { timeout: 12000 });
+  await page.touchscreen.tap(vw / 2, 330);
+  await page.waitForTimeout(100);
+  check('Go Long: still takes a tap after a pause', (await b89(page, () => window.__b89.game.game.ball !== null)));
+  // Creek Fishing: a tap on the water drops the worm there.
+  await b89(page, () => window.__b89.startChallenge('fishing-1'));
+  await page.waitForFunction(() => window.__b89.game?.challenge === 'fishing-1' && window.__b89.game.game.phase === 'ready', null, { timeout: 8000 });
+  check('Creek Fishing starts with a full can of worms', (await b89(page, () => window.__b89.game.game.worms)) === 8);
+  await page.touchscreen.tap(vw * 0.6, 560);
+  await page.waitForTimeout(1500);
+  const cast = await b89(page, () => { const g = window.__b89.game.game; return { phase: g.phase, x: Math.round(g.hook.x), to: Math.round(g.hook.to), d: Math.round(g.hook.d) }; });
+  check('Creek Fishing: a tap on the water drops the worm there', ['wait', 'bite'].includes(cast.phase) && cast.x > 150 && cast.to > 60 && cast.d > 0, JSON.stringify(cast));
+  await page.screenshot({ path: `${OUT}/p-fishing.png` });
   await tap(page, '#pause-btn');
   await tap(page, '#quit-btn');
   check('back to the homestead from the arena games', (await b89(page, () => window.__b89.mode)) === 'hub');
@@ -562,7 +592,7 @@ async function landscape() {
   await page.click('#play-btn');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/l-hub.png` });
-  for (const id of ['kitten-1', 'mower-1', 'woodpile-1', 'putt-1', 'puzzle-1', 'hoops-1', 'volley-1', 'batting-1', 'passing-1']) {
+  for (const id of ['kitten-1', 'mower-1', 'woodpile-1', 'putt-1', 'puzzle-1', 'hoops-1', 'volley-1', 'batting-1', 'passing-1', 'fishing-1']) {
     await b89(page, (c) => window.__b89.startChallenge(c), id);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/l-${id}.png` });
