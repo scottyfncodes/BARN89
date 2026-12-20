@@ -84,6 +84,12 @@ export function drawWild(ctx: Ctx, sp: SpeciesId, p: WildPose): void {
     case 'monarch':
       monarch(ctx, p);
       break;
+    case 'heron':
+      heron(ctx, p);
+      break;
+    case 'boxTurtle':
+      boxTurtle(ctx, p);
+      break;
   }
   ctx.restore();
 }
@@ -786,6 +792,8 @@ export function paintSpecies(canvas: HTMLCanvasElement, sp: SpeciesId, known: bo
     mockingbird: [2.8, 54],
     vulture: [1.6, 40],
     monarch: [3, 46],
+    heron: [1.25, 66],
+    boxTurtle: [3, 52],
   };
   const [s, gy] = zoom[sp];
   g.translate(w / 2, gy);
@@ -799,4 +807,139 @@ export function paintSpecies(canvas: HTMLCanvasElement, sp: SpeciesId, known: bo
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.globalCompositeOperation = 'source-over';
   }
+}
+
+/** Tall and grey-blue on stilt legs, an S of a neck, a dagger bill. Flies neck folded, legs trailing. */
+function heron(ctx: Ctx, p: WildPose): void {
+  const flying = p.z > 2;
+  shadow(ctx, p.x, p.y, flying ? 14 : 8, flying ? 3 : 2, flying ? 0.1 : 0.16);
+  ctx.translate(p.x, p.y - p.z);
+  ctx.scale(p.faceX, 1);
+  ctx.strokeStyle = C.ink;
+  const body = '#8496a8';
+  if (flying) {
+    const flap = Math.sin(p.clock * 7) * 9;
+    ctx.beginPath();
+    ctx.moveTo(-2, -22);
+    ctx.quadraticCurveTo(-10, -34 - flap, -24, -30 - flap * 1.4);
+    ctx.quadraticCurveTo(-12, -24, -2, -20);
+    fs(ctx, '#6f8296', 0.9);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-8, -20);
+    ctx.lineTo(-24, -17);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -21, 11, 4.5, -0.05, 0, Math.PI * 2);
+    fs(ctx, body, 1);
+    ctx.beginPath();
+    ctx.arc(10, -23, 3.4, 0, Math.PI * 2);
+    fs(ctx, '#e6e8ea', 0.9);
+    ctx.beginPath();
+    ctx.moveTo(12.6, -24);
+    ctx.lineTo(21, -22.6);
+    ctx.lineTo(12.6, -22);
+    fs(ctx, '#e8b84a', 0.7);
+    ctx.beginPath();
+    ctx.moveTo(-2, -20);
+    ctx.quadraticCurveTo(10, -30 + flap, 22, -32 + flap * 1.4);
+    ctx.quadraticCurveTo(12, -22, 2, -19);
+    fs(ctx, '#7a8da0', 0.9);
+    eye(ctx, 11, -23.6, 0.6);
+    return;
+  }
+  // Legs, one tucked up now and then.
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-1, -18);
+  ctx.lineTo(-2, 0);
+  ctx.moveTo(2, -18);
+  ctx.lineTo(p.walk ? 4 + Math.sin(p.clock * 3) * 2 : 3, 0);
+  ctx.stroke();
+  // Body, tail drooping.
+  ctx.beginPath();
+  ctx.moveTo(-12, -16);
+  ctx.quadraticCurveTo(-6, -28, 4, -26);
+  ctx.quadraticCurveTo(9, -22, 6, -17);
+  ctx.quadraticCurveTo(-2, -14, -12, -16);
+  fs(ctx, body, 1);
+  ctx.beginPath();
+  ctx.moveTo(-6, -24);
+  ctx.quadraticCurveTo(-2, -20, 4, -21);
+  ctx.strokeStyle = 'rgba(59,42,32,0.45)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  // The S of the neck: drawn back, ready to strike, every so often.
+  const strike = p.act > 0 ? Math.sin(Math.PI * p.act) * 6 : 0;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 4.6;
+  ctx.beginPath();
+  ctx.moveTo(4, -24);
+  ctx.quadraticCurveTo(10 + strike, -30, 5 + strike, -36);
+  ctx.quadraticCurveTo(2 + strike, -42, 7 + strike, -44);
+  ctx.stroke();
+  ctx.strokeStyle = '#c9d2da';
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(8 + strike, -44.5, 3.6, 2.8, 0, 0, Math.PI * 2);
+  fs(ctx, '#eef0f1', 0.9);
+  // Black crest stripe and plume.
+  ctx.strokeStyle = '#2f2e33';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(10 + strike, -46);
+  ctx.lineTo(5 + strike, -46.5);
+  ctx.lineTo(1 + strike, -45);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(11 + strike, -45.4);
+  ctx.lineTo(20 + strike, -44);
+  ctx.lineTo(11 + strike, -43.4);
+  fs(ctx, '#e8b84a', 0.7);
+  eye(ctx, 9.4 + strike, -45, 0.6);
+}
+
+/** A high domed shell, dark brown with yellow rays; the head comes and goes. */
+function boxTurtle(ctx: Ctx, p: WildPose): void {
+  shadow(ctx, p.x, p.y, 8, 2.2);
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.faceX, 1);
+  const shut = p.act > 0;
+  const step = p.walk ? Math.sin(p.clock * 5) * 0.8 : 0;
+  if (!shut) {
+    ctx.fillStyle = '#7a6a3c';
+    for (const lx of [-5, 4]) ctx.fillRect(lx + step, -2.6, 2.2, 2.6);
+    ctx.beginPath();
+    ctx.ellipse(8.6, -3.6, 2.8, 2.2, 0.2, 0, Math.PI * 2);
+    fs(ctx, '#8a7a44', 0.8);
+    ctx.fillStyle = '#e8c64a';
+    ctx.fillRect(8.2, -4.6, 1.6, 0.8);
+    eye(ctx, 9.8, -4.2, 0.5);
+  }
+  ctx.beginPath();
+  ctx.moveTo(-8, -1.6);
+  ctx.quadraticCurveTo(-8, -10, 0, -10);
+  ctx.quadraticCurveTo(8, -10, 8, -1.6);
+  ctx.closePath();
+  fs(ctx, '#5a4026', 1);
+  ctx.strokeStyle = '#e8c64a';
+  ctx.lineWidth = 0.9;
+  for (const [ax, bx] of [
+    [-5, -7],
+    [-2, -3],
+    [2, 3],
+    [5, 7],
+  ] as const) {
+    ctx.beginPath();
+    ctx.moveTo(ax, -8);
+    ctx.lineTo(bx, -2.6);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-8, -1.8);
+  ctx.lineTo(8, -1.8);
+  ctx.strokeStyle = '#3b2a20';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 }

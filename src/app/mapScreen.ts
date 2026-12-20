@@ -88,8 +88,8 @@ export function paintMap(
     ctx.fill();
   }
   for (const r of map.roads) {
-    ctx.strokeStyle = r.kind === 'footpath' ? '#dcc492' : '#e2c995';
-    ctx.lineWidth = r.width * 1.1;
+    ctx.strokeStyle = r.kind === 'creek' ? '#7fb3c4' : r.kind === 'footpath' ? '#dcc492' : '#e2c995';
+    ctx.lineWidth = r.kind === 'creek' ? r.width * 0.6 : r.width * 1.1;
     ctx.beginPath();
     r.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();

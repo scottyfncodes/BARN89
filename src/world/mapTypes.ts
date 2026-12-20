@@ -5,7 +5,7 @@ export type Pt = readonly [number, number];
 export interface RoadDef {
   points: Pt[];
   width: number;
-  kind: 'gravel' | 'dirt' | 'footpath';
+  kind: 'gravel' | 'dirt' | 'footpath' | 'creek';
   /** Closed loop (driveway turnaround). */
   loop?: boolean;
 }
@@ -156,6 +156,8 @@ export interface DiscoveryDef {
   r: number;
   title: string;
   text: string;
+  /** Only there to find after rain (the creek running). */
+  wet?: boolean;
 }
 
 export interface CollectibleDef {

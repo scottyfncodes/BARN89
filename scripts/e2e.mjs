@@ -27,6 +27,7 @@ try {
   await portrait();
   await seasons();
   await christmasMorning();
+  await wilderness();
   await landscape();
 } finally {
   await browser.close();
@@ -181,7 +182,7 @@ async function portrait() {
   await page.screenshot({ path: `${OUT}/p-board.png` });
   await page.click('#board [data-close]');
   await page.click('#hub-wild');
-  check('field guide opens with ten species', (await visible(page, '#field')) && (await page.locator('#field-list li').count()) === 10);
+  check('field guide opens with all twelve species', (await visible(page, '#field')) && (await page.locator('#field-list li').count()) === 12);
   await page.click('#field [data-close]');
   await page.click('#hub-hud [data-open="map"]');
   await page.waitForTimeout(200);
@@ -503,14 +504,14 @@ async function seasons() {
   await tap(page, '#play-btn');
   await page.waitForTimeout(500);
   const d = await b89(page, () => window.__b89.hubView.decor);
-  check('Christmas Eve evening: lights and snow come on by themselves', d.evening && d.holiday);
+  check('Christmas Eve evening: lights and snow come on by themselves', d.light.lamps > 0.5 && d.holiday);
   await page.screenshot({ path: `${OUT}/p-christmas.png` });
   await page.goto(`${BASE}?date=2026-10-15T11:00`);
   await page.waitForTimeout(600);
   await tap(page, '#play-btn');
   await page.waitForTimeout(500);
   const o = await b89(page, () => window.__b89.hubView.decor);
-  check('October morning: pumpkins out, no evening, no Christmas', o.touch === 'pumpkins' && !o.evening && !o.holiday);
+  check('October morning: pumpkins out, daylight, no Christmas', o.touch === 'pumpkins' && o.light.dark === 0 && o.light.lamps === 0 && !o.holiday);
   check('seasons: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }
@@ -576,6 +577,70 @@ async function christmasMorning() {
   await ctx.close();
 }
 
+async function wilderness() {
+  // The treehouse (the existing one, up its ladder), the hens' second button, rain and night.
+  const { page, ctx, errors } = await newPage(devices['iPhone 13']);
+  await page.addInitScript(() => localStorage.setItem('barn89.save.v1', JSON.stringify({ v: 1, explorer: 'natalie', seen: ['gift', 'welcome'] })));
+  await page.goto(`${BASE}?date=2026-07-04T15:00&weather=sunny`);
+  await page.waitForTimeout(600);
+  await tap(page, '#play-btn');
+  await page.waitForTimeout(500);
+  await b89(page, () => {
+    window.__b89.hub.teleport(1186, 986);
+    window.__b89.hubView.snap();
+  });
+  await page.waitForTimeout(300);
+  check('treehouse: "Climb up" at the ladder', (await visible(page, '#act-btn')) && (await page.textContent('#act-label')) === 'Climb up');
+  await press(page, '#act-btn');
+  await page.waitForTimeout(600);
+  check('treehouse: climbing up opens the room', (await b89(page, () => document.body.dataset.scene)) === 'treehouse');
+  await page.screenshot({ path: `${OUT}/p-treehouse.png` });
+  // Tap the binoculars on the sill: the lookout, then back, then climb down.
+  const box = await page.locator('#game').boundingBox();
+  await page.touchscreen.tap(box.x + box.width * 0.555, box.y + box.height * 0.35);
+  await page.waitForTimeout(400);
+  const look = await b89(page, () => window.__b89.game.mode);
+  check('treehouse: the binoculars open the lookout', look === 'lookout', look);
+  await page.screenshot({ path: `${OUT}/p-lookout.png` });
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 60);
+  await page.waitForTimeout(300);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 60);
+  await page.waitForTimeout(600);
+  check('treehouse: "Climb down" goes back to the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
+  // Among the hens: two buttons, feed on one of them.
+  await b89(page, () => {
+    const h = window.__b89.hub;
+    const hen = h.flock.hens[2];
+    h.teleport(hen.x, hen.y + 30);
+    h.flock.eggs.push({ x: h.player.x + 8, y: h.player.y, brown: true });
+    window.__b89.hubView.snap();
+  });
+  await page.waitForTimeout(300);
+  const two = (await visible(page, '#act-btn')) && (await visible(page, '#act2-btn'));
+  check('hens: an egg on the big button and feed on the small one', two && (await page.textContent('#act-label')) === 'Pick up egg' && (await page.textContent('#act2-label')) === 'Scatter feed');
+  await press(page, '#act-btn');
+  await page.waitForTimeout(300);
+  check('hens: tapping picks the egg up', (await b89(page, () => window.__b89.hub.flock.eggs.length)) === 0);
+  await page.screenshot({ path: `${OUT}/p-hens.png` });
+  for (const [q, name] of [
+    ['weather=rain', 'rain'],
+    ['weather=storm', 'storm'],
+    ['time=night', 'night'],
+    ['time=golden', 'golden'],
+  ]) {
+    await page.goto(`${BASE}?date=2026-07-04T15:00&${q}`);
+    await page.waitForTimeout(600);
+    await tap(page, '#play-btn');
+    await page.waitForTimeout(800);
+    const d = await b89(page, () => ({ w: window.__b89.hubView.decor.weather, l: window.__b89.hubView.decor.light }));
+    const ok = name === 'rain' ? d.w.rain > 0.5 : name === 'storm' ? d.w.storm > 0.5 : name === 'night' ? d.l.dark > 0.5 && d.l.lamps > 0.5 : d.l.warm > 0.05 && d.l.dark < 0.3;
+    check(`?${q} shows ${name}`, ok);
+    await page.screenshot({ path: `${OUT}/p-${name}.png` });
+  }
+  check('wilderness: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
 async function landscape() {
   const { page, ctx, errors } = await newPage(devices['iPhone 13 landscape']);
   await page.goto(`${BASE}?date=2026-07-04T10:00`);
@@ -598,6 +663,10 @@ async function landscape() {
     await page.screenshot({ path: `${OUT}/l-${id}.png` });
     check(`landscape: ${id} runs`, (await b89(page, () => window.__b89.mode)) === 'game');
   }
+  await b89(page, () => window.__b89.startTreehouse());
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/l-treehouse.png` });
+  check('landscape: the treehouse opens', (await b89(page, () => document.body.dataset.scene)) === 'treehouse');
   check('landscape: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }

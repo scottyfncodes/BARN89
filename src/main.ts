@@ -18,6 +18,8 @@ import { PuzzleScene } from './app/puzzleScene';
 import { PUZZLE_ROUNDS } from './games/puzzle/puzzle';
 import { WoodScene } from './app/woodScene';
 import { WorkshopScene } from './app/workshopScene';
+import { TreehouseScene } from './app/treehouseScene';
+import { treasure, TREASURE_COUNT } from './content/treasures';
 import { joinRounds } from './games/putt/party';
 import { PUTT_ROUNDS } from './games/putt/putt';
 import { BATTING_ROUNDS } from './games/sports/batting';
@@ -58,6 +60,7 @@ import { greeting, PERKS } from './content/explorers';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, PRESENTS, type FamilyId, type HatKind } from './content/cast';
 import { SaveStore } from './core/save';
 import { clockNow, seasonAt } from './content/seasons';
+import { Sky } from './content/sky';
 import { fillPages, PAGES, prettyDay, type PageDef } from './content/scrapbook';
 import { paintPage } from './app/scrapbookView';
 import { shade } from './render/furniture';
@@ -95,14 +98,19 @@ const hud = new Hud();
 const toast = new Toast($('toast'));
 const hint = new Hint($('hint'));
 
+/** The day going round and the weather (see content/sky.ts). */
+const sky = new Sky(clockNow(), location.search);
+
 const hub = new Homestead(shared, {
   explorer: store.data.explorer,
   ornaments: store.data.ornaments,
   discoveries: store.data.discoveries,
   huntFound: store.data.hunt.found,
   wildlife: store.data.wildlife,
+  treasures: store.data.treasures,
 });
 const hubView = new HubView(canvas, hub);
+hubView.calm = reducedMotion;
 hubView.overview = new URLSearchParams(location.search).has('overview');
 for (const c of store.data.pets) hubView.petted.add(c);
 const ctx: SceneContext = { canvas, controls, sfx, hud, toast, hint, caches: hubView.sharedCaches };
@@ -110,6 +118,7 @@ const ctx: SceneContext = { canvas, controls, sfx, hud, toast, hint, caches: hub
 controls.bindButton($('whistle-btn'), 'whistle');
 controls.bindButton($('treat-btn'), 'treat');
 controls.bindButton($('act-btn'), 'act');
+controls.bindButton($('act2-btn'), 'act2');
 controls.bindButton($('toss-btn'), 'toss');
 
 type Mode = 'title' | 'hub' | 'game';
@@ -147,8 +156,10 @@ function decor(): Decor {
   const c = store.data.cosmetics;
   const now = seasonAt(clockNow());
   return {
-    // Real sundown and real December light the place up on their own; the rewards do it any time.
-    evening: now.dusk || (c.evening && u.has('evening')),
+    // The day lights the place up on its own (see syncSky); the reward keeps it golden all day.
+    evening: c.evening && u.has('evening'),
+    light: sky.light,
+    weather: mode === 'hub' || mode === 'title' ? sky.weather : undefined,
     fixedBulbs: store.data.hunt.done,
     holiday: now.christmas || (c.holiday && u.has('holiday')),
     touch: now.touch,
@@ -394,7 +405,8 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'scrapbook', 'field', 'gift', 'party', 'turn', 'card'];
 
 function syncScreens(): void {
-  document.body.dataset.scene = mode !== 'game' ? mode : game instanceof WoodScene ? 'woodpile' : game instanceof FishingScene ? 'fishing' : mode;
+  document.body.dataset.scene =
+    mode !== 'game' ? mode : game instanceof WoodScene ? 'woodpile' : game instanceof FishingScene ? 'fishing' : game instanceof TreehouseScene ? 'treehouse' : mode;
   const topId = top() ?? null;
   const covered = !!topId;
   for (const id of SCREENS) show($(id), id === topId || (id === 'title' && mode === 'title' && !covered));
@@ -407,12 +419,18 @@ function syncScreens(): void {
   show($('hub-wild'), !m);
   show($('prompt'), inHub && !covered && !!hub.nearStation && !m);
   show($('act-btn'), inHub && !covered && !!hub.action);
+  show($('act2-btn'), inHub && !covered && !!hub.action && !!hub.alt);
   // Hop on and off between things, not in the middle of one.
   show($('wheels-btn'), inHub && !covered && !m && !hub.gathered && !hub.family.moto?.player && !!$('wheels-btn').dataset.wheels);
-  controls.enabled = !covered && (mode === 'hub' || (mode === 'game' && !paused && !(game instanceof WoodScene) && !(game instanceof PuzzleScene) && !(game instanceof WorkshopScene)));
+  controls.enabled =
+    !covered && (mode === 'hub' || (mode === 'game' && !paused && !(game instanceof WoodScene) && !(game instanceof PuzzleScene) && !(game instanceof WorkshopScene) && !(game instanceof TreehouseScene)));
   // Puzzles, the workshop, Go Long and fishing take raw touches: drag a bale, sand and paint, tap a spot, hold to reel.
   controls.pointerMode =
-    mode === 'game' && (game instanceof PuzzleScene || game instanceof WorkshopScene || game instanceof PassingScene || game instanceof FishingScene) && !covered && !paused && !resultsUp;
+    mode === 'game' &&
+    (game instanceof PuzzleScene || game instanceof WorkshopScene || game instanceof PassingScene || game instanceof FishingScene || game instanceof TreehouseScene) &&
+    !covered &&
+    !paused &&
+    !resultsUp;
   if (covered || mode !== 'game' || paused) {
     hint.set(null);
     if (mode === 'game') controls.reset();
@@ -884,6 +902,62 @@ function onHubEvent(e: HubEvent): void {
     case 'workshop':
       startWorkshop();
       break;
+    case 'treehouse':
+      startTreehouse();
+      break;
+    case 'hen':
+      if (e.what === 'crow') sfx.crow();
+      else sfx.cluck(e.what === 'scatter' || e.what === 'lay');
+      if (e.what === 'lay' && store.addTo('seen', 'egg-laid')) toast.show('<b>An egg!</b>One of the hens just laid it, right there in the grass. Anyone can pick it up.', 3.4);
+      break;
+    case 'feed':
+      sfx.cluck(true);
+      if (store.addTo('seen', 'feed')) toast.show(`<b>Scratch grains</b>${e.n ? 'Every hen on the place comes running. They will follow you about for a bit, in case there is more.' : 'Nobody close enough to notice. The sparrows are grateful.'}`, 3.6);
+      break;
+    case 'egg':
+      sfx.collect();
+      store.data.eggs += 1;
+      store.save();
+      toast.show(`<b>Fresh egg</b>Still warm. That's ${store.data.eggs} gathered so far.`, 2.4);
+      break;
+    case 'frog':
+      if (e.croak) sfx.croak();
+      else sfx.plop();
+      break;
+    case 'stone':
+      sfx.tock(e.n);
+      break;
+    case 'rock':
+      sfx.scrape();
+      toast.show(`<b>Under the rock</b>${e.text}`, 2.8);
+      break;
+    case 'treasure': {
+      const t = treasure(e.id);
+      if (!t) break;
+      sfx.discover();
+      store.addTo('treasures', e.id);
+      const n = store.data.treasures.length;
+      toast.show(`<b>${t.name}</b>${t.text} <span class="tag">${n === 1 ? 'On the treehouse shelf now' : `${n}/${TREASURE_COUNT} on the treehouse shelf`}</span>`, 5);
+      break;
+    }
+    case 'dogPet':
+      sfx.yip();
+      toast.show(`<b>${e.dog}</b>${e.text}`, 2.6);
+      break;
+    case 'zoomies':
+      sfx.bark();
+      break;
+    case 'shake':
+      sfx.splash();
+      break;
+    case 'brush':
+      sfx.scrape();
+      toast.show(`<b>${e.donkey}</b>${e.text}`, 2.6);
+      break;
+    case 'play':
+      if (e.ok) sfx.meow(1.3);
+      toast.show(`<b>${e.name}</b>${e.text}`, 2.4);
+      break;
     case 'eggs':
       if (e.n) {
         sfx.collect();
@@ -1066,7 +1140,7 @@ function updatePrompt(): void {
       const who = FAMILY[a.who];
       $('prompt-who').textContent = a.title;
       // Who you are changes how they say hello.
-      const hello = greeting(a.who, hub.explorer, seasonAt(clockNow()).part);
+      const hello = greeting(a.who, hub.explorer, sky.part);
       $('prompt-line').textContent = hub.explorer === a.who ? `${who.name}, this one is yours. Ready?` : `${who.name}: "${hello ? `${hello} ` : ''}${a.line}"`;
       const st = activityStars(store.data, a.id);
       $('prompt-stars').innerHTML = `${starSvg(st.got > 0, 14)} ${st.got}/${st.max}`;
@@ -1075,10 +1149,11 @@ function updatePrompt(): void {
     }
     syncScreens();
   }
-  const act = hub.action?.label ?? '';
+  const act = `${hub.action?.label ?? ''}|${hub.alt?.label ?? ''}`;
   if (act !== lastAction) {
     lastAction = act;
-    $('act-label').textContent = act;
+    $('act-label').textContent = hub.action?.label ?? '';
+    $('act2-label').textContent = hub.alt?.label ?? '';
     syncScreens();
   }
 }
@@ -1194,7 +1269,7 @@ function hubFrame(dt: number): void {
     let steps = 0;
     while (acc >= STEP && steps < 6) {
       const s = controls.stick();
-      hub.step({ moveX: s.x, moveY: s.y, whistle: false, treat: false }, STEP, controls.consume('act'));
+      hub.step({ moveX: s.x, moveY: s.y, whistle: false, treat: false }, STEP, controls.consume('act'), controls.consume('act2'));
       for (const e of hub.drainEvents()) onHubEvent(e);
       acc -= STEP;
       steps++;
@@ -1232,8 +1307,8 @@ function hubFrame(dt: number): void {
       hint.set(hub.ride ? `Rather walk? Tap the <em>${WHEELS_NOUN[w]}</em> button, top right, to hop off.` : `Fancy a ride? Tap the <em>${WHEELS_NOUN[w]}</em> button, top right, to hop on.`);
     } else hint.set(null);
   }
-  // Coyotes, way off past the creek, on golden evenings.
-  if (!top && hubView.decor.evening && !hub.mission) {
+  // Coyotes, way off past the creek, on golden evenings and at night.
+  if (!top && (sky.phase === 'golden' || sky.phase === 'night') && !hub.mission) {
     coyoteT -= dt;
     if (coyoteT <= 0) {
       coyoteT = 70 + Math.random() * 70;
@@ -1532,7 +1607,7 @@ function buildBoard(): void {
     `<li><b>${s.pets.length}/${CAT_COUNT}</b> barn cats petted</li>`,
     `<li><b>${s.discoveries.length}/${shared.map.discoveries.length}</b> places discovered</li>`,
     `<li><b>${s.wildlife.length}/${SPECIES_COUNT}</b> wild animals in the field guide</li>`,
-    `<li><b>${s.fetches}</b> fetches · <b>${s.carrots}</b> carrots for the donkeys · <b>${s.eggs}</b> eggs gathered by Mom</li>`,
+    `<li><b>${s.fetches}</b> fetches · <b>${s.carrots}</b> carrots for the donkeys · <b>${s.eggs}</b> eggs gathered</li>`,
     ...(familyTally() ? [`<li><b>Family rounds won</b> ${familyTally()}</li>`] : []),
     ...(s.presents.length || seasonAt(clockNow()).presents ? [`<li><b>${s.presents.length}/${FAMILY_ORDER.length}</b> Christmas presents opened</li>`] : []),
     `<li><b>${Object.keys(s.restored).length}/${PIECES.length}</b> pieces restored in the Blue Star workshop</li>`,
@@ -2192,6 +2267,33 @@ function finishWorkshop(scene: WorkshopScene): void {
   toast.show(`<b>${scene.piece.name}</b>It's out front of the Blue Star shop now, for good.`, 4.5);
 }
 
+/** Up the ladder into the treehouse: nothing scored, straight back out to the ladder after. */
+function startTreehouse(): void {
+  currentChallenge = '';
+  returnSpot = { x: hub.player.x, y: hub.player.y };
+  stack.length = 0;
+  resultsUp = false;
+  paused = false;
+  cheerFor = null;
+  toast.clear();
+  reveal();
+  game?.exit();
+  const d = store.data;
+  game = new TreehouseScene(ctx, { explorer: hub.explorer, look: d.treehouse, treasures: d.treasures, wildlife: d.wildlife }, hub, hubView, () => sky.light);
+  mode = 'game';
+  syncScreens();
+  game.enter({ cosmetics: d.cosmetics, decor: decor(), insetTop: insetTop() });
+  resize();
+  acc = 0;
+  last = performance.now();
+  sfx.tock();
+}
+
+function finishTreehouse(): void {
+  store.save();
+  leaveGame();
+}
+
 function startChallenge(id: string): void {
   const c = challengeDef(id);
   if (!isUnlocked(store.data, id)) return;
@@ -2428,6 +2530,25 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => pauseGame());
 
+// --- The sky ---------------------------------------------------------------------------------
+let thunderN = -1;
+/** The day moves on and the weather comes and goes, out on the homestead and behind the title. */
+function syncSky(dt: number): void {
+  sky.update(dt);
+  const w = sky.weather;
+  hub.weather = w;
+  hub.phase = sky.phase;
+  hubView.decor.light = sky.light;
+  hubView.decor.weather = w;
+  // Rain on the roof up in the treehouse, too.
+  sfx.setRain(!stack.length && (mode === 'hub' || game instanceof TreehouseScene) ? w.rain : 0);
+  // Thunder a moment after each flash, further off the dimmer it was.
+  if (w.flashN >= 0 && w.flashN !== thunderN) {
+    thunderN = w.flashN;
+    if (mode === 'hub' || game instanceof TreehouseScene) sfx.thunder(0.6 + w.flash * 0.6);
+  }
+}
+
 // --- Main loop -------------------------------------------------------------------------------
 let warmed = false;
 let seasonT = 30;
@@ -2436,6 +2557,7 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   toast.update(dt);
+  syncSky(dt);
   announcePages();
   announcePresent();
   // Sundown can arrive mid-visit: look at the clock again now and then.
@@ -2459,6 +2581,11 @@ function frame(now: number): void {
         steps++;
       }
       if (steps === 6) acc = 0;
+      if (game instanceof TreehouseScene && game.isComplete()) {
+        finishTreehouse();
+        requestAnimationFrame(frame);
+        return;
+      }
       if (game instanceof WorkshopScene && game.isComplete()) {
         // Straight back out to the homestead: no results card, nothing scored.
         finishWorkshop(game);
@@ -2510,6 +2637,8 @@ requestAnimationFrame(frame);
   },
   startChallenge,
   startWorkshop,
+  startTreehouse,
+  sky,
   enterHub,
   pauseGame,
   resumeGame,

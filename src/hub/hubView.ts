@@ -20,6 +20,10 @@ import { SETTLE } from './bluebird';
 import { drawBluebird, drawVultureShadow, drawWild } from '../render/wildlife';
 import { SILLY_HATS } from '../content/hatday';
 import { species } from '../content/wildlife';
+import { drawChicken } from '../render/animals';
+import { drawDigSpot, drawEgg, drawFeather, drawFeed, drawFrog, drawHollow, drawPool, drawRipple, drawRock, drawRunningCreek, drawScuttle, drawStone } from '../render/creekLife';
+import { POOLS, ROCKS, STONES } from './creek';
+import { CREEK, HOLLOW_OAK } from '../world/ranch';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -55,6 +59,8 @@ export class HubView extends WorldView {
   ) {
     super(canvas, hub.map, shared);
     this.ambient.donkeys = false;
+    // The homestead runs its own flock (see chickens.ts).
+    this.ambient.chickens = false;
     this.snapTo(hub.player.x, hub.player.y);
   }
 
@@ -129,6 +135,43 @@ export class HubView extends WorldView {
       case 'tumbleweed':
         this.burst('dust', e.x, e.y, '#d8c49a', 60, 6);
         break;
+      case 'hen':
+        if (e.what === 'scatter') this.burst('spark', e.x, e.y - 10, '#fffaf0', 70, 6);
+        else if (e.what === 'lay') this.floatText(e.x, e.y - 26, 'bawk bawk BAWK', '#fff3b0', 11);
+        else if (e.what === 'crow') this.floatText(e.x, e.y - 30, 'cock-a-doodle-doo!', '#fff3b0', 12);
+        break;
+      case 'feed':
+        this.burst('grass', e.x, e.y, '#e8c56a', 60, 10);
+        break;
+      case 'egg':
+        this.burst('spark', e.x, e.y - 6, C.gold, 60, 6);
+        break;
+      case 'frog':
+        if (!e.croak) this.burst('spark', e.x, e.y - 3, '#a6e0ef', 50, 5);
+        break;
+      case 'rock':
+        this.burst('dust', e.x, e.y, '#a8714a', 40, 4);
+        break;
+      case 'treasure':
+        this.burst('spark', e.x, e.y - 10, C.gold, 110, 16);
+        this.ring(e.x, e.y, 50, '#fff3b0');
+        break;
+      case 'dogPet':
+        this.burst(e.brush ? 'dust' : 'heart', e.x, e.y - 22, e.brush ? '#e6dccb' : '#ef5d84', 34, e.brush ? 5 : 3);
+        break;
+      case 'brush':
+        this.burst('dust', e.x, e.y - 30, '#cdb48c', 40, 6);
+        this.burst('heart', e.x, e.y - 60, '#ef5d84', 30, 2);
+        break;
+      case 'play':
+        if (e.ok) this.burst('grass', e.x, e.y - 4, '#9cc95a', 50, 6);
+        break;
+      case 'shake':
+        this.burst('spark', e.x, e.y - 16, '#a6e0ef', 110, 14);
+        break;
+      case 'zoomies':
+        this.burst('dust', e.x, e.y, '#d8c49a', 70, 8);
+        break;
       default:
         break;
     }
@@ -136,7 +179,7 @@ export class HubView extends WorldView {
 
   private dustT = 0;
   /** Drawn behind the title screen: no pointers to things to go and do. */
-  private backdrop = false;
+  backdrop = false;
   /** Seconds until the next note drifts up off Grandpa while he hums. */
   private humT = 0;
   private swing = { a: 0, v: 0 };
@@ -293,7 +336,23 @@ export class HubView extends WorldView {
         // Vulture shadows sliding over the ground.
         for (const w of h.wild) if (w.sp === 'vulture' && inBox(w, v, 40)) drawVultureShadow(ctx, w.x, w.y);
         // Rain puddles.
-        for (const q of PUDDLES) if (inBox(q, v, 40)) drawPuddle(ctx, q.x, q.y, q.rx, q.ry, clock);
+        // They spread after rain.
+        const wet = h.weather.wet;
+        for (const q of PUDDLES) if (inBox(q, v, 40)) drawPuddle(ctx, q.x, q.y, q.rx * (1 + wet * 0.45), q.ry * (1 + wet * 0.45), clock, h.weather.rain);
+        // The creek: water over the rocks after rain, the tadpole pools, the stepping stones, rocks to turn over, things in the banks.
+        if (v.x0 < 950 && v.y1 > 1850) {
+          drawRunningCreek(ctx, CREEK, wet, clock);
+          for (const q of POOLS) if (inBox(q, v, 40)) drawPool(ctx, q, clock, dist(p, q) < 160 ? p : null, wet);
+          STONES.forEach((s2, i) => inBox(s2, v, 20) && drawStone(ctx, s2, i));
+          ROCKS.forEach((r, i) => inBox(r, v, 30) && drawRock(ctx, r, h.creek.flipped[i]));
+          h.creek.digs(h.treasures).forEach((d, i) => inBox(d, v, 20) && drawDigSpot(ctx, d, d.rain, clock, i));
+          for (const r of h.creek.ripples) if (inBox(r, v, 30)) drawRipple(ctx, r.x, r.y, r.t, r.big);
+          if (h.feather && inBox(h.feather, v, 20)) drawFeather(ctx, h.feather.x, h.feather.y);
+        }
+        // Scratch grains, and eggs where the hens left them.
+        const fd = h.flock.feed;
+        if (fd && inBox(fd, v, 40)) drawFeed(ctx, fd.x, fd.y, fd.t);
+        for (const e of h.flock.eggs) if (inBox(e, v, 20)) drawEgg(ctx, e.x, e.y, e.brown);
         // Dirt kickers on the Loop.
         for (const r of RAMPS) if (inBox(r, v, 60)) drawRamp(ctx, r.x, r.y, r.dir);
         if (m?.kind === 'race') {
@@ -593,9 +652,33 @@ export class HubView extends WorldView {
               }),
           });
         }
+        // The hens and the rooster, out and about (in the coop at night).
+        h.flock.hens.forEach((hen, i) => {
+          if (hen.state === 'roost') return;
+          const x = lerp(hen.px, hen.x, alpha);
+          const y = lerp(hen.py, hen.y, alpha);
+          if (!inBox({ x, y }, v, 30)) return;
+          const peckin = hen.state === 'peck' || hen.state === 'feed' ? Math.sin(clock * (hen.state === 'feed' ? 11 : 5) + i * 2.3) > 0.35 : false;
+          const scratch = hen.state === 'scratch' ? Math.sin(clock * 9 + i) * 2 : 0;
+          const flap = hen.flap > 0 ? Math.abs(Math.sin(clock * 22)) : hen.state === 'dust' ? Math.abs(Math.sin(clock * 6 + i)) * 0.6 : 0;
+          items.push({ y, draw: () => drawChicken(ctx, x + scratch * 0.3, y, hen.faceX, peckin, hen.brown, flap, hen.rooster, hen.state === 'dust') });
+          if ((hen.state === 'dust' || hen.state === 'scratch') && Math.random() < 0.05) this.burst('dust', x, y, '#d9b98a', 18, 1);
+        });
+        // Down at the creek: frogs, whatever came out from under a rock, the hollow oak.
+        if (v.x0 < 950 && v.y1 > 1850) {
+          for (const f of h.creek.frogs) {
+            const x = lerp(f.px, f.x, alpha);
+            const y = lerp(f.py, f.y, alpha);
+            if (!inBox({ x, y }, v, 20)) continue;
+            if (f.state === 'under' && f.t > 2.5) continue;
+            items.push({ y: f.state === 'under' ? y - 20 : y, draw: () => drawFrog(ctx, f.state === 'under' ? f.water.x : x, f.state === 'under' ? f.water.y : y, f.z, f.faceX, f.state, f.croak) });
+          }
+          for (const sc of h.creek.scuttles) if (inBox(sc, v, 20)) items.push({ y: sc.y, draw: () => drawScuttle(ctx, sc.kind, sc.x, sc.y, sc.vx >= 0 ? -1 : 1, clock) });
+          if (inBox(HOLLOW_OAK, v, 60)) items.push({ y: HOLLOW_OAK.y + 0.5, draw: () => drawHollow(ctx, HOLLOW_OAK.x + 2, HOLLOW_OAK.y) });
+        }
         for (const c of h.cats) {
           const x = lerp(c.px, c.x, alpha);
-          const y = lerp(c.py, c.y, alpha);
+          const y = lerp(c.py, c.y, alpha) - (c.pounceT ? Math.sin(Math.PI * (1 - c.pounceT / 0.5)) * 12 : 0);
           if (!inBox({ x, y }, v, 30)) continue;
           const moving = Math.hypot(c.x - c.px, c.y - c.py) > 0.2;
           // Cats up high (treehouse platform, the roof) draw at their perch, in front of it.
@@ -632,7 +715,7 @@ export class HubView extends WorldView {
           const y = lerp(w.py, w.y, alpha);
           const run = w.state === 'flee' || (w.sp === 'roadrunner' && !!w.goal);
           const walk = !run && (!!w.goal || w.state === 'return');
-          const actT = w.sp === 'armadillo' ? 0.5 : w.sp === 'scissortail' ? 1.4 : w.sp === 'mockingbird' ? 2.2 : w.sp === 'turkey' ? 1.2 : w.sp === 'hornedLizard' ? 0.4 : 0.6;
+          const actT = w.sp === 'armadillo' ? 0.5 : w.sp === 'scissortail' ? 1.4 : w.sp === 'mockingbird' ? 2.2 : w.sp === 'turkey' ? 1.2 : w.sp === 'hornedLizard' || w.sp === 'boxTurtle' ? 0.4 : w.sp === 'heron' ? 1 : 0.6;
           // Fading into the trees at the end of a run.
           const fade = w.state === 'flee' ? Math.min(1, w.t / 0.45) : 1;
           items.push({
@@ -1596,7 +1679,7 @@ function drawTrackArrows(ctx: Ctx, pts: { x: number; y: number }[], clock: numbe
 }
 
 /** A muddy rain puddle with a glint of sky in it. */
-function drawPuddle(ctx: Ctx, x: number, y: number, rx: number, ry: number, clock: number): void {
+function drawPuddle(ctx: Ctx, x: number, y: number, rx: number, ry: number, clock: number, rain = 0): void {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(x, y + 1, rx + 4, ry + 3, 0, 0, Math.PI * 2);
@@ -1617,6 +1700,19 @@ function drawPuddle(ctx: Ctx, x: number, y: number, rx: number, ry: number, cloc
   ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - k)})`;
   ctx.lineWidth = 1.2;
   ctx.stroke();
+  // Raindrops landing.
+  if (rain > 0.05) {
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      const q = (clock * (0.9 + i * 0.13) + i * 0.29 + x * 0.003) % 1;
+      const cx = x + (((i * 37 + Math.floor(clock * 0.9 + i * 0.29)) * 13) % 100) / 100 * rx * 1.2 - rx * 0.6;
+      const cy = y + (((i * 53 + Math.floor(clock * 0.9 + i * 0.29)) * 7) % 100) / 100 * ry * 1.0 - ry * 0.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 1 + q * 6, 0.5 + q * 2.6, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${rain * 0.7 * (1 - q)})`;
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 

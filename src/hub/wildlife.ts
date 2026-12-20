@@ -58,7 +58,12 @@ export const HABITS: Record<SpeciesId, Habit> = {
   mockingbird: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [0, 0], pace: 0, spot: 170 },
   vulture: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [0, 0], pace: 0, spot: 300 },
   monarch: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [0, 0], pace: 0, spot: 130 },
+  heron: { scare: 120, flee: 170, fleeT: 2.4, awayT: [30, 50], roam: [26, 12], pace: 8, spot: 175 },
+  boxTurtle: { scare: 0, flee: 0, fleeT: 0, awayT: [0, 0], roam: [40, 26], pace: 6, spot: 80 },
 };
+
+/** How wet the ground has to be before the box turtle comes out. */
+export const TURTLE_WET = 0.3;
 
 /** Up on a post or the farm stand roof. */
 export const PERCH_Z: Partial<Record<SpeciesId, number>> = { scissortail: 34, mockingbird: 46 };
@@ -86,6 +91,8 @@ export const WILD_HOMES: [SpeciesId, number, number, number][] = [
   ['mockingbird', 640, 120, 1],
   ['vulture', VULTURE_CIRCLE.x, VULTURE_CIRCLE.y, 2],
   ['monarch', 770, 1186, 3],
+  ['heron', 612, 2694, 1],
+  ['boxTurtle', 336, 2856, 1],
 ];
 
 export function createWildlife(seed = 7929): Wild[] {
@@ -129,8 +136,11 @@ export function canSpot(w: Wild, from: Vec): boolean {
   return dist(from, spotPoint(w)) < HABITS[w.sp].spot;
 }
 
-/** One step for every wild animal. `threats` are the explorer and the dogs. Returns who bolted. */
-export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rng): Wild[] {
+/**
+ * One step for every wild animal. `threats` are the explorer and the dogs. `wet` is how wet the
+ * ground is (0 bone dry, 1 soaked): the box turtle only comes out after rain. Returns who bolted.
+ */
+export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rng, wet = 0): Wild[] {
   const bolted: Wild[] = [];
   for (const w of list) {
     w.px = w.x;
@@ -180,6 +190,25 @@ export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rn
         }
         continue;
       }
+      case 'boxTurtle': {
+        // Tucked away while it's dry; out for a slow wander once the rain has soaked in.
+        if (wet < TURTLE_WET) {
+          if (w.state !== 'away' && !threats.some((p) => dist(p, w) < 260)) w.state = 'away';
+        } else if (w.state === 'away') {
+          w.state = 'idle';
+          w.x = w.px = w.home.x;
+          w.y = w.py = w.home.y;
+        }
+        if (w.state === 'away') continue;
+        w.state = 'idle';
+        // Pulls its head in and shuts up shop when you're close.
+        if (threats.some((p) => dist(p, w) < 60)) {
+          w.act = Math.max(w.act, 0.4);
+          continue;
+        }
+        wander(w, h, dt, rng);
+        continue;
+      }
       case 'hornedLizard': {
         // Freezes and puffs up when you're close; otherwise a slow shuffle after ants.
         const near = threats.some((p) => dist(p, w) < 80);
@@ -226,13 +255,16 @@ export function updateWildlife(list: Wild[], threats: Vec[], dt: number, rng: Rn
       } else {
         wander(w, h, dt, rng);
         if (w.sp === 'turkey' && w.t <= 0 && w.act <= 0 && rng.next() < 0.004) w.act = 1.2;
+        // The heron's lightning stab at a fish.
+        if (w.sp === 'heron' && w.act <= 0 && rng.next() < dt * 0.15) w.act = 1;
       }
       continue;
     }
     if (w.state === 'flee') {
-      // The armadillo hangs in the air a moment before it scurries.
+      // The armadillo hangs in the air a moment before it scurries; the heron lifts off and climbs away.
       const airborne = w.sp === 'armadillo' && w.act > 0;
-      w.z = airborne ? Math.sin(Math.PI * (1 - w.act / 0.5)) * 22 : 0;
+      if (w.sp === 'heron') w.z += dt * 70;
+      else w.z = airborne ? Math.sin(Math.PI * (1 - w.act / 0.5)) * 22 : 0;
       if (!airborne) {
         w.x += w.vx * dt;
         w.y += w.vy * dt;

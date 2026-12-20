@@ -13,7 +13,9 @@ export type SpeciesId =
   | 'scissortail'
   | 'mockingbird'
   | 'vulture'
-  | 'monarch';
+  | 'monarch'
+  | 'heron'
+  | 'boxTurtle';
 
 export interface Species {
   id: SpeciesId;
@@ -84,6 +86,18 @@ export const SPECIES: Species[] = [
     name: 'Monarch Butterfly',
     fact: 'Every fall, monarchs funnel through the Big Country on their way to the mountains of Mexico.',
     where: 'Resting on the flowers by the scarecrow on their way south.',
+  },
+  {
+    id: 'heron',
+    name: 'Great Blue Heron',
+    fact: 'Stands dead still in the shallows, then spears a fish faster than you can blink. It flies with its neck folded back in an S.',
+    where: 'Wading in the shallows at the east end of the fishing hole. Go slow.',
+  },
+  {
+    id: 'boxTurtle',
+    name: 'Ornate Box Turtle',
+    fact: 'Can shut its shell up tight like a box. It stays tucked away in dry weather and comes out to wander after a rain.',
+    where: 'Down the trail to the hidden clearing, but only after it rains.',
   },
 ];
 

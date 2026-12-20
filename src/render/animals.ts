@@ -511,22 +511,52 @@ export function drawDonkey(ctx: Ctx, d: DonkeyDef, s: DonkeyLook): void {
 /* Chickens                                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
-export function drawChicken(ctx: Ctx, x: number, y: number, dir: number, peck: boolean, brown: boolean, flap = 0): void {
+/**
+ * A hen (or, with `rooster`, the rooster: taller comb, wattles, a sweep of dark tail feathers).
+ * `low` squashes her down for a dust bath.
+ */
+export function drawChicken(ctx: Ctx, x: number, y: number, dir: number, peck: boolean, brown: boolean, flap = 0, rooster = false, low = false): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.beginPath();
-  ctx.ellipse(0, 0, 7, 2.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, rooster ? 8 : 7, 2.5, 0, 0, Math.PI * 2);
   ctx.fillStyle = C.shadow;
   ctx.fill();
   ctx.scale(dir, 1);
+  if (rooster) ctx.scale(1.15, 1.15);
+  if (low) {
+    ctx.translate(0, 2.5);
+    ctx.scale(1.12, 0.7);
+  }
   ctx.strokeStyle = C.ink;
   ctx.lineWidth = 1.2;
   ctx.fillStyle = '#f2b33a';
-  ctx.fillRect(-2, -3, 1.4, 3);
-  ctx.fillRect(1, -3, 1.4, 3);
+  if (!low) {
+    ctx.fillRect(-2, -3, 1.4, 3);
+    ctx.fillRect(1, -3, 1.4, 3);
+  }
+  if (rooster) {
+    // The tail: a sweep of glossy dark sickle feathers.
+    ctx.beginPath();
+    ctx.moveTo(-5, -9);
+    ctx.quadraticCurveTo(-13, -20, -14, -9);
+    ctx.quadraticCurveTo(-12, -13, -6, -5);
+    ctx.closePath();
+    ctx.fillStyle = '#23402f';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.quadraticCurveTo(-11, -15, -11.5, -6);
+    ctx.strokeStyle = '#3f7a55';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.2;
+  }
   ctx.beginPath();
   ctx.ellipse(0, -7, 7, 5.5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = brown ? '#b4683a' : '#fffaf0';
+  ctx.fillStyle = rooster ? '#b8562e' : brown ? '#b4683a' : '#fffaf0';
   ctx.fill();
   ctx.stroke();
   if (flap > 0) {
@@ -541,7 +571,22 @@ export function drawChicken(ctx: Ctx, x: number, y: number, dir: number, peck: b
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#e04646';
-  ctx.fillRect(5, hy - 6, 3, 3);
+  if (rooster) {
+    // A tall serrated comb and wattles.
+    ctx.beginPath();
+    ctx.moveTo(3.5, hy - 3);
+    ctx.lineTo(4, hy - 7.5);
+    ctx.lineTo(5.5, hy - 5.5);
+    ctx.lineTo(6.5, hy - 8.5);
+    ctx.lineTo(7.6, hy - 5.6);
+    ctx.lineTo(9, hy - 7);
+    ctx.lineTo(9, hy - 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(8.4, hy + 3, 1.3, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else ctx.fillRect(5, hy - 6, 3, 3);
   ctx.fillStyle = '#f2b33a';
   ctx.beginPath();
   ctx.moveTo(9, hy - 1);

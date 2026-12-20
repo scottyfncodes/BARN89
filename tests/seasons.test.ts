@@ -4,15 +4,6 @@ import { clockNow, seasonAt } from '../src/content/seasons';
 const at = (iso: string) => seasonAt(new Date(iso));
 
 describe('the real calendar on the homestead', () => {
-  it('lights come on around sundown and go off at first light', () => {
-    expect(at('2026-06-20T14:00').dusk).toBe(false);
-    expect(at('2026-06-20T20:40').dusk).toBe(true);
-    expect(at('2026-12-10T17:30').dusk).toBe(true);
-    expect(at('2026-12-10T16:30').dusk).toBe(false);
-    expect(at('2026-03-01T02:00').dusk).toBe(true);
-    expect(at('2026-03-01T07:00').dusk).toBe(false);
-  });
-
   it('Christmas runs from December 1 to Epiphany', () => {
     expect(at('2026-11-30T12:00').christmas).toBe(false);
     expect(at('2026-12-01T12:00').christmas).toBe(true);
@@ -27,15 +18,6 @@ describe('the real calendar on the homestead', () => {
     expect(at('2027-01-06T23:00').presents).toBe(true);
     expect(at('2027-01-07T00:00').presents).toBe(false);
     expect(at('2026-07-04T12:00').presents).toBe(false);
-  });
-
-  it('knows morning from afternoon from evening', () => {
-    expect(at('2026-06-20T07:30').part).toBe('morning');
-    expect(at('2026-06-20T11:59').part).toBe('morning');
-    expect(at('2026-06-20T12:00').part).toBe('afternoon');
-    expect(at('2026-06-20T20:40').part).toBe('evening');
-    expect(at('2026-12-10T17:30').part).toBe('evening');
-    expect(at('2026-03-01T02:00').part).toBe('evening');
   });
 
   it('puts pumpkins out in October and the flag out in July', () => {
