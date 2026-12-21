@@ -2288,3 +2288,120 @@ body[data-scene='fishing'] #hint {
     animation: none;
   }
 }
+
+/* ---------- Back up, restore, Home Screen ---------- */
+.code-box {
+  display: block;
+  width: 100%;
+  resize: none;
+  font: 600 15px/1.35 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color: var(--ink);
+  background: #fffdf6;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  padding: 9px 11px;
+  word-break: break-all;
+  text-align: left;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: manipulation;
+}
+.code-box:focus {
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
+}
+.code-box[readonly] {
+  background: var(--paper-2);
+}
+.code-box::placeholder {
+  color: rgba(59, 42, 32, 0.4);
+}
+.form-msg {
+  min-height: 1.35em;
+  margin: 8px 0 0;
+  font-weight: 800;
+  color: var(--red);
+  line-height: 1.35;
+}
+.form-msg:empty {
+  min-height: 0;
+  margin: 0;
+}
+.compare {
+  width: 100%;
+  margin: 0 0 12px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.compare th,
+.compare td {
+  padding: 8px 4px;
+  border-bottom: 2px dashed rgba(59, 42, 32, 0.18);
+}
+.compare thead th {
+  font-size: 12px;
+  color: #7a5536;
+  padding-top: 0;
+}
+.compare tbody th {
+  text-align: left;
+  font-family: var(--display);
+  font-weight: 400;
+}
+.compare td {
+  width: 30%;
+}
+.compare td.more {
+  color: #2f7a2f;
+}
+.compare td.less {
+  color: var(--red);
+}
+.steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #fffdf6;
+  border: 2px solid rgba(59, 42, 32, 0.25);
+  border-radius: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.step-ico {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.app-ico {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px rgba(59, 42, 32, 0.35);
+}
+
+/* ---------- ?fps debug overlay ---------- */
+.fps-meter {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sab) + 4px);
+  transform: translateX(-50%);
+  z-index: 60;
+  pointer-events: none;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(20, 16, 12, 0.78);
+  color: #c9f0a8;
+  font: 700 11px/1.2 ui-monospace, 'SF Mono', Menlo, monospace;
+  white-space: pre;
+}
+.fps-meter.low {
+  color: #ffb4a8;
+}

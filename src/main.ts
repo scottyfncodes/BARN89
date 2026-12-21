@@ -59,7 +59,9 @@ import { drawRide, RIDE_BOX } from './render/vehicles';
 import { PIECES } from './content/blueStar';
 import { greeting, PERKS } from './content/explorers';
 import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, PRESENTS, type FamilyId, type HatKind } from './content/cast';
-import { SaveStore } from './core/save';
+import { SaveStore, type SaveData } from './core/save';
+import { decodeBackup, encodeBackup, summarize, type BackupProblem, type BackupSummary } from './core/backup';
+import { iosSafariTab } from './core/device';
 import { clockNow, seasonAt, seasonOf } from './content/seasons';
 import { Sky } from './content/sky';
 import { fillPages, PAGES, prettyDay, type PageDef } from './content/scrapbook';
@@ -82,6 +84,7 @@ import { cleanName, NAME_MAX, NAMEABLE, NAMED_BY_FAMILY, nameFor } from './conte
 import { paintPortrait } from './render/people';
 import type { Decor } from './render/worldView';
 import { Controls } from './ui/input';
+import { FpsMeter } from './ui/fpsMeter';
 import { sharedWorld } from './world/shared';
 
 const STEP = 1 / 60;
@@ -405,7 +408,7 @@ document.addEventListener('dblclick', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- Screens ---------------------------------------------------------------------------------
-const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'scrapbook', 'field', 'gift', 'party', 'turn', 'card'];
+const SCREENS = ['title', 'who', 'intro', 'pause', 'results', 'board', 'rewards', 'map', 'menu', 'herd', 'lockbox', 'notice', 'sunday', 'names', 'scrapbook', 'field', 'gift', 'party', 'turn', 'card', 'backup', 'restore', 'homescreen'];
 
 function syncScreens(): void {
   document.body.dataset.scene =
@@ -481,6 +484,12 @@ function open(id: string): void {
   else if (id === 'field') buildField();
   else if (id === 'scrapbook') buildScrapbook();
   else if (id === 'party') buildParty();
+  else if (id === 'restore') {
+    restoring = null;
+    $<HTMLTextAreaElement>('restore-code').value = '';
+    $('restore-msg').textContent = '';
+    restoreStep(false);
+  }
   else if (id === 'menu') {
     $('menu-sub').textContent = `${totalStars(store.data)} of ${MAX_STARS} stars · ${store.data.ornaments.length} of ${ORNAMENT_COUNT} ornaments`;
     const n = unreadPages().length;
@@ -647,7 +656,13 @@ $('who-done').addEventListener('click', () => {
   whoFirst = false;
   store.addTo('seen', 'gift');
   closeAll();
+  // In a Safari tab, once: how to keep it on the Home Screen, before there's progress to lose.
+  if (offerHomeScreen && store.addTo('seen', 'homescreen')) open('homescreen');
 });
+
+/** Safari on an iPhone or iPad, not opened from the Home Screen (see core/device.ts). */
+const offerHomeScreen = iosSafariTab(navigator as Navigator & { standalone?: boolean }, matchMedia('(display-mode: standalone)').matches);
+show($('menu-home'), offerHomeScreen);
 
 // --- The present this game arrives in --------------------------------------------------------
 /**
@@ -811,6 +826,113 @@ $('erase-btn').addEventListener('click', () => {
     },
     'Keep my progress',
   );
+});
+
+// --- Back up and restore ---------------------------------------------------------------------
+/** "23 of 60 stars, 5 of 8 ornaments, 9 of 16 in the field guide and 2 of 4 pieces restored." */
+function progressLine(m: BackupSummary): string {
+  return `${m.stars} of ${m.maxStars} stars, ${m.ornaments} of ${m.maxOrnaments} ornaments, ${m.wildlife} of ${m.maxWildlife} in the field guide and ${m.restored} of ${m.maxRestored} pieces restored.`;
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function copyBackup(code: string): void {
+  // Straight from the tap, so the clipboard allows it.
+  void copyText(code).then((ok) => {
+    $('backup-sub').innerHTML = ok
+      ? 'Copied. Paste it somewhere it will keep, like a note or a message to yourself. <b>Restore progress</b> puts it back, on this phone or another one.'
+      : "Couldn't copy it by itself. Press and hold the code, choose <b>Select All</b>, then <b>Copy</b>, and paste it somewhere it will keep.";
+    $('backup-copy').textContent = ok ? 'Copy it again' : 'Try copying again';
+  });
+}
+
+$('menu-backup').addEventListener('click', () => {
+  sfx.click();
+  const code = encodeBackup(store.data, clockNow());
+  $<HTMLTextAreaElement>('backup-code').value = code;
+  $('backup-what').textContent = `In this code: ${progressLine(summarize(store.data))}`;
+  $('backup-sub').textContent = '';
+  copyBackup(code);
+  open('backup');
+});
+$('backup-copy').addEventListener('click', () => {
+  sfx.click();
+  copyBackup($<HTMLTextAreaElement>('backup-code').value);
+});
+// A tap on the code selects all of it, ready to copy by hand.
+$('backup-code').addEventListener('focus', (e) => (e.target as HTMLTextAreaElement).select());
+
+let restoring: SaveData | null = null;
+
+function restoreStep(confirm: boolean): void {
+  show($('restore-ask'), !confirm);
+  show($('restore-confirm'), confirm);
+  $('restore').querySelector('.scrollable')?.scrollTo(0, 0);
+}
+
+const RESTORE_PROBLEM: Record<BackupProblem, string> = {
+  empty: 'Paste a code in the box first.',
+  notACode: "That isn't a Barn 89 backup code. They start with B89.",
+  damaged: 'That code is missing a piece. Copy the whole thing again and paste it here.',
+  newer: 'That code is from a newer Barn 89. Open the game again to update it, then try once more.',
+};
+
+$('restore-paste').addEventListener('click', async () => {
+  sfx.click();
+  const box = $<HTMLTextAreaElement>('restore-code');
+  try {
+    box.value = await navigator.clipboard.readText();
+    $('restore-msg').textContent = '';
+  } catch {
+    box.focus();
+    $('restore-msg').textContent = 'Press and hold in the box, then choose Paste.';
+  }
+});
+
+$('restore-check').addEventListener('click', () => {
+  sfx.click();
+  const r = decodeBackup($<HTMLTextAreaElement>('restore-code').value);
+  if (!r.ok) {
+    $('restore-msg').textContent = RESTORE_PROBLEM[r.problem];
+    return;
+  }
+  restoring = r.save;
+  $('restore-msg').textContent = '';
+  $('restore-when').textContent = r.at ? `Backed up on ${prettyDay(r.at)}.` : 'Here is what this code holds.';
+  const now = summarize(store.data);
+  const rows: [string, number, number, number][] = [
+    ['Stars', r.summary.stars, now.stars, r.summary.maxStars],
+    ['Ornaments', r.summary.ornaments, now.ornaments, r.summary.maxOrnaments],
+    ['Field guide', r.summary.wildlife, now.wildlife, r.summary.maxWildlife],
+    ['Furniture', r.summary.restored, now.restored, r.summary.maxRestored],
+  ];
+  // The code's column is marked where it has less than this phone, so nothing is lost by accident.
+  $('restore-table').innerHTML = rows
+    .map(([label, code, here, max]) => `<tr><th scope="row">${label}</th><td class="${code < here ? 'less' : code > here ? 'more' : ''}">${code} of ${max}</td><td>${here} of ${max}</td></tr>`)
+    .join('');
+  restoreStep(true);
+});
+
+$('restore-back').addEventListener('click', () => {
+  sfx.click();
+  restoring = null;
+  close();
+});
+
+$('restore-go').addEventListener('click', () => {
+  if (!restoring) return;
+  sfx.click();
+  store.data = restoring;
+  store.save();
+  // Start the place over from the restored save, the way a fresh launch would.
+  location.reload();
 });
 
 function onHubEvent(e: HubEvent): void {
@@ -2588,7 +2710,15 @@ function syncSky(dt: number): void {
 let warmed = false;
 let seasonT = 30;
 const hero = $<HTMLCanvasElement>('hero');
+/** `?fps`: the frame-rate overlay (ui/fpsMeter.ts). */
+const fpsMeter = new URLSearchParams(location.search).has('fps') ? new FpsMeter($('app')) : null;
 function frame(now: number): void {
+  if (!fpsMeter) return tick(now);
+  fpsMeter.begin(now);
+  tick(now);
+  fpsMeter.end();
+}
+function tick(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   toast.update(dt);
@@ -2643,6 +2773,43 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+// --- Keeping it: offline play and saved progress ----------------------------------------------
+const launchedAt = performance.now();
+
+/**
+ * Production builds keep themselves for offline play (src/sw.js). A new version downloads in the
+ * background and waits; it is switched in here, at launch, while nothing has been played yet. If
+ * the switch comes too late to be part of the launch, it is left for next time.
+ */
+async function keepOffline(): Promise<void> {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    const waiting = reg.waiting;
+    if (waiting && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener(
+        'controllerchange',
+        () => {
+          if (performance.now() - launchedAt < 8000 && mode === 'title' && (!stack.length || top() === 'gift')) location.reload();
+        },
+        { once: true },
+      );
+      waiting.postMessage('barn89:update');
+    } else void reg.update().catch(() => undefined);
+  } catch {
+    // No worker (private browsing, an old browser): the game still runs, it just needs a signal.
+  }
+}
+
+/** Ask once, on the first launch, for the saved game to be kept rather than tidied away. */
+function keepProgress(): void {
+  if (!store.persistent || !store.addTo('seen', 'persist')) return;
+  void navigator.storage?.persist?.().catch(() => false);
+}
+
+void keepOffline();
+keepProgress();
+
 applyNames();
 applyLook();
 refreshTitle();
@@ -2678,6 +2845,7 @@ requestAnimationFrame(frame);
   pauseGame,
   resumeGame,
   allChallenges: ALL_CHALLENGES.map((c) => c.id),
+  fpsMeter,
 };
 
 function capital(t: string): string {

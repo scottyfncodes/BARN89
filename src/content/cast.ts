@@ -199,11 +199,11 @@ export const DOGS: DogDef[] = [
 
 /**
  * Grandpa's two little black chihuahuas. They stay in his fenced back yard and come and go
- * through the doggie door. Their names are placeholders: rename them in the game (Animal names).
+ * through the doggie door: Piper and Bandit. The family can rename them in the game (Animal names); the ids stay put so saved names keep working.
  */
 export const CHIHUAHUAS: DogDef[] = [
-  { id: 'pip', name: 'Pip', kind: 'chihuahua', breed: 'Chihuahua', base: '#1d1b1f', patch: '#4a4248', size: 0.5, collar: '#d9434f', blurb: 'Six pounds. Guards the back yard from everything, loudly.' },
-  { id: 'peanut', name: 'Peanut', kind: 'chihuahua', breed: 'Chihuahua', base: '#232026', patch: '#544a50', size: 0.46, collar: '#3d7fd6', blurb: 'Slightly smaller, slightly louder. First through the doggie door.' },
+  { id: 'pip', name: 'Piper', kind: 'chihuahua', breed: 'Chihuahua', base: '#1d1b1f', patch: '#4a4248', size: 0.5, collar: '#d9434f', blurb: 'Six pounds. Guards the back yard from everything, loudly.' },
+  { id: 'peanut', name: 'Bandit', kind: 'chihuahua', breed: 'Chihuahua', base: '#232026', patch: '#544a50', size: 0.46, collar: '#3d7fd6', blurb: 'Slightly smaller, slightly louder. First through the doggie door.' },
 ];
 
 export interface DonkeyDef {

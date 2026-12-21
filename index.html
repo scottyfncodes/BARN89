@@ -302,9 +302,79 @@
             <button id="menu-sound" class="mid-btn" aria-pressed="true">Sound: on</button>
             <button id="menu-music" class="mid-btn" aria-pressed="true">Music: on</button>
           </div>
+          <div class="btn-row">
+            <button id="menu-backup" class="mid-btn">Back up progress</button>
+            <button class="mid-btn" data-open="restore">Restore progress</button>
+          </div>
           <button id="menu-title" class="link-btn small">Back to the title screen</button>
           <button id="menu-gift" class="link-btn small">Read the gift tag again</button>
+          <button id="menu-home" class="link-btn small" data-open="homescreen" hidden>Keep Barn 89 on your Home Screen</button>
           <button id="erase-btn" class="link-btn small">Erase progress on this device</button>
+        </div>
+      </section>
+
+      <!-- Back up progress -->
+      <section id="backup" class="screen" hidden>
+        <div class="panel scrollable">
+          <h2>Back up progress</h2>
+          <p class="sub" id="backup-sub"></p>
+          <textarea id="backup-code" class="code-box" rows="4" readonly aria-label="Backup code"></textarea>
+          <p class="note" id="backup-what"></p>
+          <div class="btn-row">
+            <button id="backup-copy" class="mid-btn">Copy it again</button>
+          </div>
+          <button class="big-btn" data-close>Done</button>
+        </div>
+      </section>
+
+      <!-- Restore progress -->
+      <section id="restore" class="screen" hidden>
+        <div class="panel scrollable">
+          <h2>Restore progress</h2>
+          <div id="restore-ask">
+            <p class="sub">Paste a code from <b>Back up progress</b>, from this phone or another one.</p>
+            <textarea id="restore-code" class="code-box" rows="4" aria-label="Backup code" placeholder="B89.1..." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+            <p id="restore-msg" class="form-msg" role="status" aria-live="polite"></p>
+            <div class="btn-row">
+              <button id="restore-paste" class="mid-btn">Paste</button>
+            </div>
+            <button id="restore-check" class="big-btn">Check the code</button>
+            <button class="link-btn" data-close>Cancel</button>
+          </div>
+          <div id="restore-confirm" hidden>
+            <p class="sub" id="restore-when"></p>
+            <table class="compare">
+              <thead><tr><th></th><th scope="col">In the code</th><th scope="col">On this phone</th></tr></thead>
+              <tbody id="restore-table"></tbody>
+            </table>
+            <p class="sub">Restoring replaces everything on this phone with what's in the code. It can't be undone.</p>
+            <button id="restore-go" class="big-btn">Replace my progress</button>
+            <button id="restore-back" class="link-btn">Keep what's here</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Keep it on the Home Screen (Safari on iPhone) -->
+      <section id="homescreen" class="screen" hidden>
+        <div class="panel scrollable">
+          <h2>Keep Barn 89 on your Home Screen</h2>
+          <p class="sub">Safari clears out a website's saved games if it goes a while without a visit. On your Home Screen, Barn 89 is kept like an app, so the stars, ornaments and everything you build stay put.</p>
+          <ol class="steps">
+            <li>
+              <svg viewBox="0 0 24 24" class="step-ico" aria-hidden="true"><path d="M8 9H6.5A1.5 1.5 0 0 0 5 10.5v9A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 17.5 9H16M12 3v12M8.5 6.5 12 3l3.5 3.5" fill="none" stroke="#1f6fd1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Tap <b>Share</b>. On newer iPhones it's in the <b>&bull;&bull;&bull;</b> menu by the address bar.</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" class="step-ico" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="#3b2a20" stroke-width="1.9"/><path d="M12 8.5v7M8.5 12h7" stroke="#3b2a20" stroke-width="1.9" stroke-linecap="round"/></svg>
+              <span>Choose <b>Add to Home Screen</b>. You may need to scroll down to find it.</span>
+            </li>
+            <li>
+              <img src="./icon-192.png" class="step-ico app-ico" alt="" width="34" height="34" />
+              <span>Open Barn 89 from its new icon.</span>
+            </li>
+          </ol>
+          <p class="note">The Home Screen copy keeps its own progress. Already played here? Use <b>Back up progress</b> in the menu first, then <b>Restore progress</b> over there.</p>
+          <button class="big-btn" data-close>Got it</button>
         </div>
       </section>
 
