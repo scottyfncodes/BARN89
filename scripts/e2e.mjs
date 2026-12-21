@@ -623,18 +623,19 @@ async function christmasMorning() {
   await ctx.close();
 }
 
-/** Opens the present under the porch tree for whoever is exploring. Returns the tag's name. */
+/** Opens the present under the porch tree for whoever is exploring. Returns the tag's name, or null. */
 async function openPresent(page) {
+  const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000 }).then(() => true, () => false);
   await b89(page, () => { window.__b89.hub.teleport(1562, 780); window.__b89.hubView.snap(); });
-  await page.waitForTimeout(400);
-  if ((await page.textContent('#act-label')) !== 'Open your present') return null;
+  if (!(await until(() => document.querySelector('#act-label')?.textContent === 'Open your present'))) return null;
   await press(page, '#act-btn');
-  await page.waitForTimeout(700);
+  if (!(await until(() => !document.querySelector('#gift').hidden && document.querySelector('#gift-open').textContent === 'Open it'))) return null;
   const to = await page.textContent('#gift-to');
   await page.click('#gift-open');
-  await page.waitForTimeout(1100);
+  const who = await b89(page, () => window.__b89.store.data.explorer);
+  if (!(await until((id) => window.__b89.store.data.presents.includes(id) && document.querySelector('#gift-open').textContent === 'Put it on', who))) return null;
   await page.click('#gift-open');
-  await page.waitForTimeout(400);
+  if (!(await until(() => document.querySelector('#gift').hidden))) return null;
   return to;
 }
 
@@ -656,7 +657,9 @@ async function presentsForEveryone() {
       await page.click('#menu [data-close]');
       await page.waitForTimeout(300);
     }
-    tags.push(await openPresent(page));
+    const tag = await openPresent(page);
+    if (!tag) await page.screenshot({ path: `${OUT}/p-present-${i}-failed.png` });
+    tags.push(tag);
   }
   const opened = await b89(page, () => window.__b89.store.data.presents);
   check('Christmas Day: all five explorers open a present of their own', opened.length === 5 && new Set(opened).size === 5 && tags.every(Boolean), tags.join(', '));
