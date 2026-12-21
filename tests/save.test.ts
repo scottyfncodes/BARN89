@@ -98,7 +98,8 @@ describe('animal names', () => {
   it('caps names at fourteen characters and falls back to the default', () => {
     expect(cleanName('Supercalifragilistic')).toBe('Supercalifragi');
     expect(cleanName('<>')).toBe('');
-    expect(nameFor({}, 'peanut')).toBe('Peanut');
+    expect(nameFor({}, 'peanut')).toBe('Bandit');
+    expect(nameFor({}, 'pip')).toBe('Piper');
     expect(nameFor({ peanut: 'Bean' }, 'peanut')).toBe('Bean');
   });
 

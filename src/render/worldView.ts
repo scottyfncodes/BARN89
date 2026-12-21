@@ -108,6 +108,32 @@ const FLAG = { x: 1652, y: 700 };
 /** World units per piece unit for restored furniture (the cabinet is 26 wide, like the old prop). */
 const PIECE_SCALE = 0.25;
 
+/** Most particles on screen at once (taps, splashes, confetti). */
+export const MAX_PARTICLES = 240;
+
+/**
+ * Soft round glows (lit windows, string lights, fireflies, cloud shadows), baked once per colour
+ * and drawn as images, so a frame doesn't build a fresh gradient for every one of them.
+ */
+const GLOWS = new Map<string, HTMLCanvasElement>();
+function glowSprite(rgb: string, size = 64): HTMLCanvasElement {
+  const key = `${rgb}|${size}`;
+  let c = GLOWS.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d')!;
+    const h = size / 2;
+    const gr = g.createRadialGradient(h, h, 0, h, h, h);
+    gr.addColorStop(0, `rgba(${rgb},1)`);
+    gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, size, size);
+    GLOWS.set(key, c);
+  }
+  return c;
+}
+
 const HOLIDAY = ['#e2483c', '#3fae5a', '#f2c53d', '#3d7fd6', '#f28aa0'];
 
 /**
@@ -407,6 +433,8 @@ export class WorldView {
       }
     }
     this.particles = this.particles.filter((q) => q.life > 0);
+    // A storm of taps can't pile up more than the screen needs: the oldest go first.
+    if (this.particles.length > MAX_PARTICLES) this.particles.splice(0, this.particles.length - MAX_PARTICLES);
   }
 
   /* -------------------------------------------------------------------------------------- */
@@ -452,6 +480,8 @@ export class WorldView {
         ctx.drawImage(this.tiles.get(tx, ty), tx * TILE, ty * TILE, TILE + 0.5, TILE + 0.5);
       }
     }
+    // A quiet frame paints one tile of the ring just off screen, so walking rarely waits on one.
+    if (budget === 3) this.warm(cx, cy, 1);
 
     // Snow lying on the ground, or a morning frost: a white veil over the grass, thickest in the open.
     const W0 = this.decor.weather;
@@ -715,36 +745,33 @@ export class WorldView {
   /** Lit windows, the string lights and the venue sign. */
   private drawLamps(ctx: Ctx, v: Box, clock: number, k: number): void {
     ctx.globalCompositeOperation = 'lighter';
-    const glow = (x: number, y: number, r: number, col: string, a: number) => {
+    const glow = (x: number, y: number, r: number, rgb: string, a: number) => {
       if (x < v.x0 - r || x > v.x1 + r || y < v.y0 - r || y > v.y1 + r) return;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, col.replace('A', String(a * k)));
-      g.addColorStop(1, col.replace('A', '0'));
-      ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.globalAlpha = a * k;
+      ctx.drawImage(glowSprite(rgb), x - r, y - r, r * 2, r * 2);
     };
     for (const p of this.map.props) {
       if (p.kind === 'festoon') {
         for (const b of festoonBulbs(p)) {
           if (b.out && !this.decor.fixedBulbs) continue;
           const flick = 0.75 + 0.25 * Math.sin(clock * 3 + b.x);
-          glow(b.x, b.y + 2, 26, 'rgba(255,214,140,A)', 0.55 * flick);
+          glow(b.x, b.y + 2, 26, '255,214,140', 0.55 * flick);
         }
       } else if (p.kind === 'venueSign') {
-        glow(p.x, p.y - 50, 60, 'rgba(255,214,140,A)', 0.3);
+        glow(p.x, p.y - 50, 60, '255,214,140', 0.3);
       }
     }
     for (const b of this.map.buildings) {
       if (b.style === 'farmhouse') {
-        for (const wx of [43, b.w - 43, 105]) glow(b.x + wx, b.y + b.h - b.wall + 41, 34, 'rgba(255,200,110,A)', 0.45);
+        for (const wx of [43, b.w - 43, 105]) glow(b.x + wx, b.y + b.h - b.wall + 41, 34, '255,200,110', 0.45);
       }
       if (this.decor.holiday) {
         const y = b.y + b.h - b.wall + 8;
-        for (let x = b.x; x < b.x + b.w; x += 26) glow(x, y, 18, 'rgba(255,170,120,A)', 0.25);
+        for (let x = b.x; x < b.x + b.w; x += 26) glow(x, y, 18, '255,170,120', 0.25);
       }
     }
     // The lantern in the treehouse window.
-    glow(1132, 860, 30, 'rgba(255,205,120,A)', 0.55);
+    glow(1132, 860, 30, '255,205,120', 0.55);
   }
 
   /** Fireflies over the grass after dark, blinking on and off. */
@@ -760,11 +787,8 @@ export class WorldView {
         if (blink < 0.05) continue;
         const x = gx * cell + hash2(gx, gy, 903) * cell + Math.sin(clock * 0.6 + ph) * 18;
         const y = gy * cell + hash2(gx, gy, 904) * cell + Math.cos(clock * 0.5 + ph) * 12 - 14;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
-        g.addColorStop(0, `rgba(230,255,140,${0.9 * blink * k})`);
-        g.addColorStop(1, 'rgba(230,255,140,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - 9, y - 9, 18, 18);
+        ctx.globalAlpha = 0.9 * blink * k;
+        ctx.drawImage(glowSprite('230,255,140'), x - 9, y - 9, 18, 18);
       }
     }
   }
@@ -950,12 +974,10 @@ export class WorldView {
       const y = 300 + (i % 4) * 720 + (i > 3 ? 360 : 0) + Math.sin(t * 0.05 + i) * 80;
       const r = 260 + i * 30;
       if (x + r < v.x0 || x - r > v.x1 || y + r < v.y0 || y - r > v.y1) continue;
-      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(30,40,60,${a})`);
-      gr.addColorStop(1, 'rgba(30,40,60,0)');
-      ctx.fillStyle = gr;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.globalAlpha = a;
+      ctx.drawImage(glowSprite('30,40,60', 128), x - r, y - r, r * 2, r * 2);
     }
+    ctx.globalAlpha = 1;
   }
 
   /* -------------------------------------------------------------------------------------- */

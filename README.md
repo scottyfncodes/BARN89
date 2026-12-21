@@ -111,7 +111,7 @@ To see a particular time or weather, add `?time=dawn`, `morning`, `noon`, `after
 
 ## Customizing the family
 
-Everything family-specific lives in [`src/content/cast.ts`](src/content/cast.ts): names (Mom and Dad go by Mom and Dad in the game; their ids are still `megan` and `jason`), roles, hair, clothes and hats for the five family members, and the names and coats of the two dogs and two donkeys. The barn cats are in [`src/games/kitten/levels.ts`](src/games/kitten/levels.ts). What each person says when you walk up is in [`src/content/activities.ts`](src/content/activities.ts). The Blue Star workshop's pieces, paints and Grandpa's lines are in [`src/content/blueStar.ts`](src/content/blueStar.ts). The Sunday at the Barn script is in [`src/content/sunday.ts`](src/content/sunday.ts); it's written fiction meant to be edited to fit the family (set `INCLUDE_GRACE` to `false` to leave the blessing out). These are fictionalized game roles drawn from family reference photos. Annie (the ninety-pound Labradoodle and Rottweiler mix) and Axle (the twenty-five-pound Mini Schnauzer and French Bulldog mix) are the real dogs; Chewy and Yoda are the real donkeys. Grandpa's chihuahuas (also in `cast.ts`) start out as Pip and Peanut, which are placeholders: rename them in the game, or change the defaults there.
+Everything family-specific lives in [`src/content/cast.ts`](src/content/cast.ts): names (Mom and Dad go by Mom and Dad in the game; their ids are still `megan` and `jason`), roles, hair, clothes and hats for the five family members, and the names and coats of the two dogs and two donkeys. The barn cats are in [`src/games/kitten/levels.ts`](src/games/kitten/levels.ts). What each person says when you walk up is in [`src/content/activities.ts`](src/content/activities.ts). The Blue Star workshop's pieces, paints and Grandpa's lines are in [`src/content/blueStar.ts`](src/content/blueStar.ts). The Sunday at the Barn script is in [`src/content/sunday.ts`](src/content/sunday.ts); it's written fiction meant to be edited to fit the family (set `INCLUDE_GRACE` to `false` to leave the blessing out). These are fictionalized game roles drawn from family reference photos. Annie (the ninety-pound Labradoodle and Rottweiler mix) and Axle (the twenty-five-pound Mini Schnauzer and French Bulldog mix) are the real dogs; Chewy and Yoda are the real donkeys. Grandpa's chihuahuas (also in `cast.ts`) are Piper (red collar) and Bandit (blue collar). Either can be renamed in the game, or the defaults changed there.
 
 ## Getting started
 
@@ -136,12 +136,23 @@ To try it on a phone during development, open the network URL Vite prints from a
 | `npm test` | Vitest unit and simulation tests |
 | `npm run test:e2e` | Browser checks against the built app (run `npm run build` first) |
 | `npm run check` | lint + typecheck + tests + build |
+| `npm run perf` | Frame timing on the iPhone 13 profile with the CPU throttled 4x (run `npm run build` first) |
 
-`npm test` also covers the family round's turn order and scorecard and the map labels. It includes bots that play the games: a careful and a sloppy Woodpile player (to check the star curve), a lawn-mowing bot that must finish every lawn in time, a cat-herding autopilot, and homestead checks that every station, chore, ornament and hunt item is reachable on foot.
+`npm test` also covers the family round's turn order and scorecard and the map labels. It includes bots that play the games: a careful and a sloppy Woodpile player (to check the star curve), a lawn-mowing bot that must finish every lawn in time, a cat-herding autopilot, and homestead checks that every station, chore, ornament and hunt item is reachable on foot. `tests/difficulty.test.ts` plays every Hat Day game the way people do (late taps, a wobbly line on the lawn, pauses between orders) and holds the star thresholds to two promises: a casual player gets one star in a few tries, and a decent kid can get two.
 
-`test:e2e` uses Playwright's Chromium with iPhone 13 portrait and landscape profiles (touch enabled). It answers the Pulse request locally, so a test run is never counted as a visit; set `PW_CHROMIUM` to use a Chromium you already have. It walks through the gift tag and first-launch picker, a full two-player family round of Putt-Putt, the title, explorer picker, homestead, board, map travel, the station prompt and intro card, Yard Boss (driving, pause, restart, quit), Kitten Cowgirl, finishing a Woodpile round, results, the four barn and arena games (a shot, a rally step, a swing and a throw), Morning Rounds, the treasure hunt, persistence across a reload, page scrolling, console errors and network requests (nothing outside the app except Pulse). Screenshots go to `test-results/`. If Playwright's browser isn't installed, run `npx playwright install chromium` first.
+`test:e2e` uses Playwright's Chromium with iPhone 13 portrait and landscape profiles (touch enabled). It answers the Pulse request locally, so a test run is never counted as a visit; set `PW_CHROMIUM` to use a Chromium you already have. It walks through the gift tag and first-launch picker, a full two-player family round of Putt-Putt, the title, explorer picker, homestead, board, map travel, the station prompt and intro card, Yard Boss (driving, pause, restart, quit), Kitten Cowgirl, finishing a Woodpile round, results, the four barn and arena games (a shot, a rally step, a swing and a throw), Morning Rounds, the treasure hunt, persistence across a reload, the Home Screen card, backing up and restoring progress, Christmas morning (all five presents opened) and January 10 (presents gone, bandanas kept), reloading with the network off, the `?fps` overlay, page scrolling, console errors and network requests (nothing outside the app except Pulse). Screenshots go to `test-results/`. If Playwright's browser isn't installed, run `npx playwright install chromium` first.
 
-Debug views: `?overview` shows the whole map on one screen.
+Debug views: `?overview` shows the whole map on one screen. `?fps` adds a small readout at the bottom of the screen: frames per second, Barn 89's own work per frame, the slowest recent frame, and canvas draw calls. `?date=2026-12-25T09:00` pretends it is that moment, for checking the seasons and Christmas.
+
+## Keeping it: offline play and saved progress
+
+- **Offline.** Production builds register a hand-written service worker ([`src/sw.js`](src/sw.js)). The build ([`scripts/sw-plugin.mjs`](scripts/sw-plugin.mjs)) fills in the files to keep: the page, the hashed JS and CSS, and everything in `public/`. After the first visit the game opens with no signal. The page and icons are served from the phone and refreshed in the background; a new version is downloaded quietly and applied at the next launch, never in the middle of a game. The Pulse script and its requests are never cached or answered by the worker. `vite dev` never registers it.
+- **Saves.** Progress lives in `localStorage` on the phone. On the first launch Barn 89 asks the browser to keep it (`navigator.storage.persist()`). In an iPhone Safari tab, a one-time card after the gift tag shows how to add Barn 89 to the Home Screen (Safari can clear a site's data after a while without visits; a Home Screen app is kept). The card can be opened again from the menu.
+- **Backup codes.** Menu > Back up progress copies a code like `B89.1.eyJh….3f2a91c0`: a version, the save as base64url JSON (only what differs from a new game), and a CRC-32 checksum. Restore progress takes a pasted code, checks it, shows the stars, ornaments, field guide and furniture it holds next to what's on the phone, and asks before replacing anything. Codes from older versions of the save still restore. See [`src/core/backup.ts`](src/core/backup.ts).
+
+## Continuous integration
+
+[`.github/workflows/check.yml`](.github/workflows/check.yml) runs on every pull request and every push to `main`: `npm ci`, `npm run check`, then Playwright's Chromium and `npm run test:e2e`. If anything fails, the screenshots in `test-results/` are uploaded with the run.
 
 ## Deploying
 
@@ -149,7 +160,7 @@ The output is a static site in `dist/` with relative asset paths, so any static 
 
 **Vercel:** the repository is connected; merging to `main` deploys production. The framework preset is Vite (build `npm run build`, output `dist`). No environment variables are needed.
 
-To add it to an iPhone Home Screen: open the link in Safari, then Share > Add to Home Screen. It launches full-screen with the barn icon.
+To add it to an iPhone Home Screen: open the link in Safari, then Share > Add to Home Screen (on newer iPhones, Share is in the ••• menu by the address bar). It launches full-screen with the barn icon and keeps its progress like an app. A Home Screen copy keeps its own progress, separate from the Safari tab: back up in one and restore in the other to carry it over.
 
 ## Project layout
 
@@ -158,7 +169,7 @@ src/
   main.ts               app shell: title, homestead, menus, results, the main loop
   app/                  scene adapters (kittenScene, mowerScene, woodScene), HUD, hero art, map screen
   content/              cast.ts (the family, animals and gift tag), activities.ts (games, challenges, rewards), rides.ts (the five rides), sky.ts (the day and the weather), seasons.ts, adventures.ts (the kids' adventures)
-  core/                 math, save.ts (local persistence)
+  core/                 math, save.ts (local persistence), backup.ts (backup codes), device.ts (Safari tab check)
   hub/                  homestead.ts (explore sim: NPCs, dogs, donkeys, cats, missions), hubView.ts, missions.ts, chickens.ts (the flock), creek.ts (frogs, rocks, digs)
   games/kitten/         Kitten Cowgirl simulation, cat AI, renderer
   games/mower/          Yard Boss simulation, levels, renderer
@@ -171,9 +182,13 @@ src/
   render/               worldView.ts (shared map renderer), terrain, sprites, people, animals, vehicles
   world/                the map (ranch.ts), collision, navigation grid, shared world
   ui/input.ts           touch joystick, buttons, tap mode
+  ui/fpsMeter.ts        the ?fps overlay
+  sw.js                 the service worker (offline play)
   audio/sfx.ts          synthesised sounds and music
 tests/                  Vitest suites and game-playing bots
 scripts/e2e.mjs         Playwright browser checks
+scripts/perf.mjs        frame timing under a 4x CPU throttle
+scripts/sw-plugin.mjs   builds dist/sw.js with the list of files to keep
 scripts/make-icons.mjs  regenerates PNG icons from public/icon.svg
 ```
 

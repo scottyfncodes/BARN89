@@ -73,7 +73,7 @@ export const MOW_LEVELS: MowLevel[] = [
     axis: Math.PI / 2,
     target: 0.9,
     timeLimit: 120,
-    starTimes: [57, 80],
+    starTimes: [57, 90],
     beds: [
       { x: 1160, y: 1240, r: 24, colors: ['#9b6bd6', '#fffaf0'] },
       { x: 1520, y: 1150, r: 22, colors: ['#ffd34d', '#f08a24'] },
@@ -100,7 +100,7 @@ export const MOW_LEVELS: MowLevel[] = [
     axis: 0,
     target: 0.9,
     timeLimit: 140,
-    starTimes: [74, 100],
+    starTimes: [74, 110],
     beds: [
       { x: 1330, y: 2760, r: 24, colors: ['#f26b8a', '#fffaf0'] },
       { x: 1330, y: 2920, r: 22, colors: ['#ffd34d', '#f26b8a'] },

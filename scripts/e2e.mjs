@@ -27,6 +27,9 @@ try {
   await portrait();
   await seasons();
   await christmasMorning();
+  await presentsForEveryone();
+  await afterChristmas();
+  await offline();
   await wilderness();
   await landscape();
 } finally {
@@ -38,8 +41,9 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
 process.exit(failed.length ? 1 : 0);
 
-async function newPage(device) {
-  const ctx = await browser.newContext({ ...device });
+async function newPage(device, opts = {}) {
+  // The service worker gets its own check (offline()); everywhere else it would only cache between runs.
+  const ctx = await browser.newContext({ ...device, serviceWorkers: 'block', ...opts });
   const page = await ctx.newPage();
   // Answer Pulse here, so a test run works offline and is never counted as a visit.
   await page.route(`${PULSE}**`, (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
@@ -93,6 +97,8 @@ async function unwrap(page, who) {
   await page.locator('.who-item').nth(who).click();
   await page.click('#who-done');
   await page.waitForTimeout(200);
+  // An iPhone Safari tab is shown, once, how to keep Barn 89 on the Home Screen.
+  if (await visible(page, '#homescreen')) await page.click('#homescreen [data-close]');
 }
 
 /** Plays the current family-round turn in `strokes` putts: nudges off the tee, then a tap-in. */
@@ -134,7 +140,17 @@ async function portrait() {
   await page.locator('.who-item').nth(3).click();
   check('choosing Natalie saves the explorer', (await b89(page, () => window.__b89.store.data.explorer)) === 'natalie');
   await tap(page, '#who-done');
+  await page.waitForTimeout(300);
+
+  // In a Safari tab, the next thing is how to keep it on the Home Screen. Once.
+  check('a Safari tab is shown how to add Barn 89 to the Home Screen', (await visible(page, '#homescreen')) && (await b89(page, () => window.__b89.stack.join())) === 'homescreen');
+  await page.screenshot({ path: `${OUT}/p-homescreen.png` });
+  await tap(page, '#homescreen [data-close]');
   await page.waitForTimeout(200);
+  check('the Home Screen card is remembered as seen', await b89(page, () => window.__b89.store.data.seen.includes('homescreen')));
+  await page.reload();
+  await page.waitForTimeout(800);
+  check('it does not come back on the next launch', !(await visible(page, '#homescreen')) && (await visible(page, '#title')));
 
   check('title screen shows once the gift is open', (await visible(page, '#title')) && !(await visible(page, '#gift')));
   check('title shows Barn 89 logo', (await page.textContent('.logo')).replace(/\s+/g, '') === 'BARN89');
@@ -486,6 +502,36 @@ async function portrait() {
   await page.click('#menu [data-close]');
   check('reading the scrapbook clears the dot', !(await page.evaluate(() => document.querySelector('#hub-hud [data-open="menu"]').classList.contains('news'))));
 
+  // Back up progress, then put it back from the code.
+  await page.click('#hub-hud [data-open="menu"]');
+  check('the menu offers a Home Screen reminder in a Safari tab', await visible(page, '#menu-home'));
+  await page.click('#menu-backup');
+  await page.waitForTimeout(300);
+  const code = await page.inputValue('#backup-code');
+  check('Back up progress shows a Barn 89 code', (await visible(page, '#backup')) && /^B89\.1\.[\w-]+\.[0-9a-f]{8}$/.test(code), `${code.length} chars`);
+  await page.screenshot({ path: `${OUT}/p-backup.png` });
+  await page.click('#backup .big-btn');
+  const before = await b89(page, () => JSON.stringify(window.__b89.store.data.stars));
+  await page.click('#menu [data-open="restore"]');
+  await page.fill('#restore-code', 'hello there');
+  await page.click('#restore-check');
+  check('Restore turns away something that is not a code', (await page.textContent('#restore-msg')).includes('start with B89') && !(await visible(page, '#restore-confirm')));
+  await page.fill('#restore-code', `  ${code}\n`);
+  await page.click('#restore-check');
+  await page.waitForTimeout(200);
+  const rows = await page.$$eval('#restore-table tr', (trs) => trs.map((tr) => tr.textContent.trim()));
+  check('Restore shows what the code holds before replacing anything', (await visible(page, '#restore-confirm')) && rows.length === 4 && rows[0].startsWith('Stars'), rows.join(' | '));
+  await page.screenshot({ path: `${OUT}/p-restore.png` });
+  await b89(page, () => { window.__b89.store.data.stars = {}; window.__b89.store.save(); });
+  await Promise.all([page.waitForEvent('load'), page.click('#restore-go')]);
+  await page.waitForTimeout(800);
+  check('Replace my progress brings the stars back', (await b89(page, () => JSON.stringify(window.__b89.store.data.stars))) === before);
+
+  // ?fps: the frame-time overlay, for checking on a real phone.
+  await page.goto(`${BASE}?fps`);
+  await page.waitForTimeout(1500);
+  check('?fps shows frame time and draw calls', /\d+ fps .* ms .* draws/.test((await page.textContent('.fps-meter')) ?? ''), await page.textContent('.fps-meter'));
+
   check('page never scrolls', (await page.evaluate(() => window.scrollY + document.documentElement.scrollTop)) === 0);
   check('no horizontal overflow', (await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
@@ -574,6 +620,98 @@ async function christmasMorning() {
   await page.waitForTimeout(300);
   check('Hat Day is in the scrapbook', await b89(page, () => window.__b89.store.data.hatDay && 'hatday' in window.__b89.store.data.scrapbook));
   check('Christmas morning: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
+/** Opens the present under the porch tree for whoever is exploring. Returns the tag's name. */
+async function openPresent(page) {
+  await b89(page, () => { window.__b89.hub.teleport(1562, 780); window.__b89.hubView.snap(); });
+  await page.waitForTimeout(400);
+  if ((await page.textContent('#act-label')) !== 'Open your present') return null;
+  await press(page, '#act-btn');
+  await page.waitForTimeout(700);
+  const to = await page.textContent('#gift-to');
+  await page.click('#gift-open');
+  await page.waitForTimeout(1100);
+  await page.click('#gift-open');
+  await page.waitForTimeout(400);
+  return to;
+}
+
+async function presentsForEveryone() {
+  // Christmas morning on a brand new phone: each of the five explorers finds a present with their name on it.
+  const { page, ctx, errors } = await newPage(devices['iPhone 13']);
+  await page.goto(`${BASE}?date=2026-12-25T09:00`);
+  await page.waitForTimeout(600);
+  await unwrap(page, 0);
+  await tap(page, '#play-btn');
+  await page.waitForTimeout(500);
+  const tags = [];
+  for (let i = 0; i < 5; i++) {
+    if (i > 0) {
+      await page.click('#hub-hud [data-open="menu"]');
+      await page.click('#menu [data-open="who"]');
+      await page.locator('.who-item').nth(i).click();
+      await page.click('#who-done');
+      await page.click('#menu [data-close]');
+      await page.waitForTimeout(300);
+    }
+    tags.push(await openPresent(page));
+  }
+  const opened = await b89(page, () => window.__b89.store.data.presents);
+  check('Christmas Day: all five explorers open a present of their own', opened.length === 5 && new Set(opened).size === 5 && tags.every(Boolean), tags.join(', '));
+  check('everybody wears their bandana', await b89(page, () => window.__b89.store.data.cosmetics.bandanas && !window.__b89.hub.presentWaiting));
+  await page.screenshot({ path: `${OUT}/p-presents-all.png` });
+  check('presents for everyone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
+async function afterChristmas() {
+  // January 10, after Epiphany: the presents are packed away, the bandanas stay on, and the tag is the everyday one.
+  const { page, ctx, errors } = await newPage(devices['iPhone 13']);
+  const save = { v: 1, explorer: 'jay', seen: ['gift', 'welcome', 'homescreen'], presents: ['megan', 'jason', 'jay', 'natalie', 'grandpa'] };
+  await page.addInitScript((d) => localStorage.getItem('barn89.save.v1') || localStorage.setItem('barn89.save.v1', JSON.stringify(d)), save);
+  await page.goto(`${BASE}?date=2027-01-10T11:00`);
+  await page.waitForTimeout(600);
+  await tap(page, '#play-btn');
+  await page.waitForTimeout(500);
+  check('January 10: the presents are gone from the porch tree', await b89(page, () => window.__b89.hubView.presents === null && !window.__b89.hub.presentWaiting));
+  await b89(page, () => { window.__b89.hub.teleport(1562, 780); window.__b89.hubView.snap(); });
+  await page.waitForTimeout(400);
+  check('nothing to open under the tree', (await page.textContent('#act-label')) !== 'Open your present');
+  check('the bandanas stay on', await b89(page, () => window.__b89.store.data.presents.length === 5 && window.__b89.store.data.cosmetics.bandanas));
+  await page.click('#hub-hud [data-open="menu"]');
+  await page.click('#menu-gift');
+  await page.waitForTimeout(500);
+  check('the gift tag reads its everyday line in January', (await page.textContent('#gift-title')) === 'For all of you');
+  check('after Christmas: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
+async function offline() {
+  // The built app keeps itself: after one visit it opens again with no signal at all.
+  const { page, ctx, errors } = await newPage(devices['iPhone 13'], { serviceWorkers: 'allow' });
+  await page.goto(BASE);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+  });
+  const cached = await page.evaluate(async () => {
+    const urls = [];
+    for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) urls.push(r.url);
+    return urls;
+  });
+  check('the service worker keeps the app shell, code and icons', cached.some((u) => u.endsWith('/')) && cached.some((u) => /assets\/index-.*\.js$/.test(u)) && cached.some((u) => u.endsWith('icon-192.png')), `${cached.length} files`);
+  check('nothing from Pulse is ever cached', !cached.some((u) => u.includes('haveanapp')));
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.waitForTimeout(800);
+  check('with the network off, Barn 89 reloads and opens', (await visible(page, '#gift')) && (await page.textContent('#gift-title')).length > 0);
+  await unwrap(page, 1);
+  await tap(page, '#play-btn');
+  await page.waitForTimeout(500);
+  check('offline: the homestead plays', await b89(page, () => window.__b89.mode === 'hub'));
+  check('offline: no console errors', errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e)).length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }
 
