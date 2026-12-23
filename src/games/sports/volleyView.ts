@@ -2,6 +2,7 @@ import { DOGS, FAMILY, type FamilyId, type HatKind } from '../../content/cast';
 import { drawDog } from '../../render/animals';
 import { C } from '../../render/palette';
 import { drawPerson } from '../../render/people';
+import { Backdrop } from '../../render/scenery';
 import { arenaBackdrop, ballShadow, Calls, SideStage, volleyball, type Ctx } from './draw';
 import { BALL_R, HALF, NET_H, PLAYER_SPEED, type Side, type VolleyEvent, type VolleyGame } from './volley';
 
@@ -21,6 +22,7 @@ export class VolleyView {
   /** Back by the net post, pleased for whoever wins the point. */
   watching: FamilyId | null = null;
   hat: HatKind | undefined;
+  private readonly backdrop = new Backdrop();
   private ctx: Ctx;
   private stage: SideStage;
   private calls = new Calls();
@@ -89,7 +91,7 @@ export class VolleyView {
     const g = this.game;
     const st = this.stage;
     st.begin(ctx);
-    arenaBackdrop(ctx, st, [58]);
+    this.backdrop.draw(ctx, (c) => arenaBackdrop(c, st, [58]));
     ctx.translate(HALF + PAD, 0);
     const lo = st.left - HALF - PAD;
     const hi = st.right - HALF - PAD;

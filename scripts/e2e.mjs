@@ -863,10 +863,11 @@ async function landscape() {
   await unwrap(page, 1);
   await page.screenshot({ path: `${OUT}/l-title.png` });
   const fits = await page.evaluate(() => {
-    const r = document.querySelector('#title .panel').getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= window.innerHeight + 1;
+    const head = document.querySelector('#title .title-head').getBoundingClientRect();
+    const r = document.querySelector('#title-controls').getBoundingClientRect();
+    return head.top >= 0 && head.bottom <= r.top + 1 && r.bottom <= window.innerHeight + 1;
   });
-  check('landscape: title card fits', fits);
+  check('landscape: the title lettering and buttons fit', fits);
   await page.click('#play-btn');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/l-hub.png` });

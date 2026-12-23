@@ -1,6 +1,7 @@
 import { CHIHUAHUAS, DONKEYS, FAMILY, type FamilyId } from '../../content/cast';
 import { drawChicken, drawDog, drawDonkey } from '../../render/animals';
 import { C } from '../../render/palette';
+import { Backdrop, paintLawn, stamp } from '../../render/scenery';
 import { drawPerson } from '../../render/people';
 import { BALL_R, CUP_R, moverPos, type Bumper, type Mover, type PuttEvent, type PuttGame } from './putt';
 
@@ -26,6 +27,7 @@ export class PuttView {
   holeNumber: number | null = null;
   /** Aim from the scene: direction the ball will go, and power 0..1. */
   aim: { dx: number; dy: number; power: number } | null = null;
+  private readonly backdrop = new Backdrop();
   private ctx: Ctx;
   private vw = 1;
   private vh = 1;
@@ -80,84 +82,118 @@ export class PuttView {
     this.sinkT = Math.max(0, this.sinkT - dt);
   }
 
+  /** The hole itself and the lawn round it: nothing here moves. */
+  private paintCourse(ctx: CanvasRenderingContext2D): void {
+    const h = this.game.hole;
+    paintLawn(ctx, this.vw, this.vh);
+    ctx.setTransform(this.dpr * this.s, 0, 0, this.dpr * this.s, this.dpr * this.ox, this.dpr * this.oy);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    const trace = (pts: { x: number; y: number }[], closed: boolean) => {
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      if (closed) ctx.closePath();
+    };
+    // The whole thing stands a little off the grass.
+    for (const [d, a] of [[13, 0.1], [9, 0.14], [5, 0.18]] as const) {
+      ctx.save();
+      ctx.translate(d, d);
+      trace(h.outline, true);
+      ctx.fillStyle = ctx.strokeStyle = `rgba(30,32,58,${a})`;
+      ctx.lineWidth = 11;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    trace(h.outline, true);
+    ctx.fillStyle = '#5fb14c';
+    ctx.fill();
+    ctx.save();
+    trace(h.outline, true);
+    ctx.clip();
+    // Rolled in stripes, with a close nap.
+    ctx.fillStyle = 'rgba(236,255,190,0.15)';
+    for (let y = 0; y < FIELD_H; y += 40) ctx.fillRect(0, y, FIELD_W, 20);
+    stamp(ctx, 'sand', 0, 0, FIELD_W, FIELD_H, '#a6e07f', '#2f7a34', 150);
+    const light = ctx.createLinearGradient(0, 0, FIELD_W, FIELD_H);
+    light.addColorStop(0, 'rgba(255,250,200,0.2)');
+    light.addColorStop(0.5, 'rgba(255,250,200,0)');
+    light.addColorStop(1, 'rgba(20,50,60,0.2)');
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, FIELD_W, FIELD_H);
+    for (const p of h.patches ?? []) {
+      const sand = p.kind === 'sand';
+      const pit = ctx.createLinearGradient(p.x, p.y - p.ry, p.x, p.y + p.ry);
+      pit.addColorStop(0, sand ? '#cfa766' : '#4f3724');
+      pit.addColorStop(0.45, sand ? '#ecd198' : '#74543a');
+      pit.addColorStop(1, sand ? '#fbe8bd' : '#8d694a');
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = pit;
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      stamp(ctx, sand ? 'sand' : 'earth', p.x - p.rx, p.y - p.ry, p.rx * 2, p.ry * 2, sand ? '#fffaf0' : '#b08a62', sand ? '#a97d45' : '#2f1e16', 150);
+      ctx.strokeStyle = 'rgba(60,36,30,0.3)';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(p.x + 2, p.y + 3, p.rx + 1, p.ry + 1, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = sand ? '#b08a4c' : '#44301f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Shade falling off the rails onto the carpet.
+    ctx.save();
+    ctx.translate(3, 4);
+    ctx.strokeStyle = 'rgba(20,40,40,0.3)';
+    ctx.lineWidth = 11;
+    trace(h.outline, true);
+    ctx.stroke();
+    for (const w of h.walls ?? []) {
+      trace(w, false);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+    // Tee box.
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(h.tee.x - 14, h.tee.y + 10, 28, 3);
+    // Rails round the outside and across the middle: ink, wood, and the light along the top.
+    const rail = (pts: { x: number; y: number }[], closed: boolean) => {
+      trace(pts, closed);
+      for (const [lw, color] of [[10, C.ink], [6.8, '#9a6a3e'], [4.6, '#cd9a62']] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(-0.9, -0.9);
+      trace(pts, closed);
+      ctx.strokeStyle = 'rgba(255,236,196,0.75)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+    };
+    rail(h.outline, true);
+    for (const w of h.walls ?? []) rail(w, false);
+  }
+
   render(): void {
     const ctx = this.ctx;
     const g = this.game;
     const h = g.hole;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    // The lawn around the course, with a few tufts.
-    ctx.fillStyle = C.grass;
-    ctx.fillRect(0, 0, this.vw, this.vh);
-    ctx.strokeStyle = C.grassDark;
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 70; i++) {
-      const x = ((i * 97) % 1000) / 1000 * this.vw;
-      const y = ((i * 61 + 13) % 1000) / 1000 * this.vh;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 2, y - 6);
-      ctx.moveTo(x + 3, y);
-      ctx.lineTo(x + 4, y - 7);
-      ctx.stroke();
-    }
+    this.backdrop.draw(ctx, (c) => this.paintCourse(c), String(g.holeIndex) + h.tee.x + ',' + h.cup.x + ',' + h.cup.y);
     ctx.setTransform(this.dpr * this.s, 0, 0, this.dpr * this.s, this.dpr * this.ox, this.dpr * this.oy);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-
-    // Carpet, hazards, rails.
-    const outline = () => {
-      ctx.beginPath();
-      h.outline.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      ctx.closePath();
-    };
-    outline();
-    ctx.fillStyle = 'rgba(40,30,15,0.25)';
-    ctx.save();
-    ctx.translate(4, 6);
-    ctx.fill();
-    ctx.restore();
-    outline();
-    ctx.fillStyle = '#6cc152';
-    ctx.fill();
-    ctx.save();
-    outline();
-    ctx.clip();
-    // Mowing stripes on the carpet.
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let y = 0; y < FIELD_H; y += 40) ctx.fillRect(0, y, FIELD_W, 20);
-    for (const p of h.patches ?? []) {
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
-      ctx.fillStyle = p.kind === 'sand' ? C.sand : '#7a5a3a';
-      ctx.fill();
-      ctx.strokeStyle = p.kind === 'sand' ? C.sandDark : '#5a4028';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = p.kind === 'sand' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.18)';
-      for (let i = 0; i < 6; i++) {
-        ctx.beginPath();
-        ctx.arc(p.x + Math.cos(i * 2.1) * p.rx * 0.5, p.y + Math.sin(i * 1.7) * p.ry * 0.5, 1.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-    // Tee box.
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillRect(h.tee.x - 14, h.tee.y + 10, 28, 3);
-    // Rails round the outside and across the middle.
-    const rail = (pts: { x: number; y: number }[], closed: boolean) => {
-      ctx.beginPath();
-      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      if (closed) ctx.closePath();
-      ctx.strokeStyle = C.ink;
-      ctx.lineWidth = 10;
-      ctx.stroke();
-      ctx.strokeStyle = C.woodLight;
-      ctx.lineWidth = 6.5;
-      ctx.stroke();
-    };
-    rail(h.outline, true);
-    for (const w of h.walls ?? []) rail(w, false);
 
     // The cup and its flag (the flag lifts out as the ball rolls close).
     const near = Math.hypot(g.ball.x - h.cup.x, g.ball.y - h.cup.y) < 60;
@@ -250,7 +286,7 @@ export class PuttView {
       const k = f.t / 1.4;
       ctx.save();
       ctx.globalAlpha = 1 - k * k;
-      ctx.font = '900 20px Rockwell, "Roboto Slab", Georgia, serif';
+      ctx.font = '900 20px "Rokkitt", Rockwell, Georgia, serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 5;
       ctx.strokeStyle = '#fff8e9';
@@ -277,7 +313,7 @@ export class PuttView {
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = C.barnRed;
-      ctx.font = '900 20px Rockwell, "Roboto Slab", Georgia, serif';
+      ctx.font = '900 20px "Rokkitt", Rockwell, Georgia, serif';
       ctx.fillText(`Hole ${this.holeNumber ?? g.holeIndex + 1}: ${h.name}`, FIELD_W / 2, FIELD_H / 2 - 8);
       ctx.fillStyle = C.ink;
       ctx.font = '800 14px ui-rounded, system-ui, sans-serif';

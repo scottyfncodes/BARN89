@@ -1,5 +1,7 @@
 import { FAMILY } from '../../content/cast';
+import { hash2 } from '../../core/math';
 import { C } from '../../render/palette';
+import { Backdrop, paintBoards, paintLawn, stamp } from '../../render/scenery';
 import { drawPerson } from '../../render/people';
 import { E, LOFT, N, S, slideRange, SOLVED_PAUSE, W, wet, type Bale, type PipeBoard, type PuzzleEvent, type PuzzleGame } from './puzzle';
 
@@ -25,6 +27,7 @@ export interface Drag {
 export class PuzzleView {
   insetTop = 0;
   drag: Drag | null = null;
+  private readonly backdrop = new Backdrop();
   private ctx: Ctx;
   private vw = 1;
   private vh = 1;
@@ -153,43 +156,109 @@ export class PuzzleView {
 
   /* --- Hay Loft --------------------------------------------------------------------------- */
 
+  /** The barn round the loft and its floor, looking straight down. */
+  private paintLoft(ctx: Ctx): void {
+    const { bx, by, vw, vh } = this;
+    const cs = this.cell;
+    const size = cs * LOFT;
+    const wall = Math.max(8, cs * 0.22);
+    // The barn floor a long way below, in the dark.
+    paintBoards(ctx, 0, 0, vw, vh, '#7b4232', { size: 34, upright: true, length: 260, seed: 14, vary: 0.34 });
+    const dark = ctx.createRadialGradient(vw / 2, by + size / 2, size * 0.45, vw / 2, by + size / 2, Math.hypot(vw, vh) * 0.62);
+    dark.addColorStop(0, 'rgba(34,16,26,0.28)');
+    dark.addColorStop(1, 'rgba(34,16,26,0.76)');
+    ctx.fillStyle = dark;
+    ctx.fillRect(0, 0, vw, vh);
+    for (const [d, a] of [[18, 0.16], [12, 0.2], [6, 0.24]] as const) {
+      ctx.fillStyle = `rgba(24,10,20,${a})`;
+      ctx.fillRect(bx - wall + d * 0.5, by - wall + d, size + wall * 2, size + wall * 2);
+    }
+    // Loft walls, with the door on the right at the wagon's row.
+    paintBoards(ctx, bx - wall, by - wall, size + wall * 2, size + wall * 2, '#7a5334', { size: wall, length: 200, seed: 9, vary: 0.4 });
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx - wall, by - wall, size + wall * 2, size + wall * 2);
+    paintBoards(ctx, bx, by, size, size, '#c4935f', { size: size / (LOFT * 2), length: size * 0.55, seed: 2, vary: 0.44 });
+    // The wall's shade along the top and left, and light coming in at the door.
+    const shade = ctx.createLinearGradient(0, by, 0, by + cs * 0.5);
+    shade.addColorStop(0, 'rgba(48,24,30,0.5)');
+    shade.addColorStop(1, 'rgba(48,24,30,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(bx, by, size, cs * 0.5);
+    const side = ctx.createLinearGradient(bx, 0, bx + cs * 0.4, 0);
+    side.addColorStop(0, 'rgba(48,24,30,0.4)');
+    side.addColorStop(1, 'rgba(48,24,30,0)');
+    ctx.fillStyle = side;
+    ctx.fillRect(bx, by, cs * 0.4, size);
+    const day = ctx.createLinearGradient(bx + size, 0, bx + size - cs * 3.2, 0);
+    day.addColorStop(0, 'rgba(255,240,180,0.6)');
+    day.addColorStop(1, 'rgba(255,240,180,0)');
+    ctx.fillStyle = day;
+    ctx.beginPath();
+    ctx.moveTo(bx + size, by + 2 * cs);
+    ctx.lineTo(bx + size, by + 3 * cs);
+    ctx.lineTo(bx + size - cs * 3.2, by + 3.7 * cs);
+    ctx.lineTo(bx + size - cs * 3.2, by + 1.3 * cs);
+    ctx.fill();
+    // The grid the bales slide on, kept faint.
+    ctx.strokeStyle = 'rgba(59,34,32,0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < LOFT; i++) {
+      ctx.moveTo(bx + i * cs, by);
+      ctx.lineTo(bx + i * cs, by + size);
+    }
+    ctx.stroke();
+    // Loose straw.
+    for (let i = 0; i < 90; i++) {
+      const x = bx + hash2(i, 1, 33) * size;
+      const y = by + hash2(i, 2, 33) * size;
+      const a = hash2(i, 3, 33) * Math.PI;
+      ctx.strokeStyle = i % 3 ? 'rgba(250,224,140,0.62)' : 'rgba(120,76,32,0.4)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * 7, y + Math.sin(a) * 7);
+      ctx.stroke();
+    }
+  }
+
+  /** The dig: a tidy trench of packed dirt cut into the lawn. */
+  private paintDig(ctx: Ctx, b: PipeBoard): void {
+    const { bx, by } = this;
+    const w = this.cell * b.w + 16;
+    const h = this.cell * b.h + 16;
+    paintLawn(ctx, this.vw, this.vh);
+    // Spoil thrown up round the edge.
+    ctx.beginPath();
+    ctx.roundRect(bx - 15, by - 14, w + 14, h + 14, 20);
+    ctx.fillStyle = '#c1945c';
+    ctx.fill();
+    const hole = new Path2D();
+    hole.roundRect(bx - 8, by - 8, w, h, 14);
+    ctx.fillStyle = '#a87a48';
+    ctx.fill(hole);
+    ctx.save();
+    ctx.clip(hole);
+    stamp(ctx, 'earth', bx - 8, by - 8, w, h, '#e8c78e', '#5a3520', 260);
+    ctx.strokeStyle = 'rgba(48,26,30,0.36)';
+    ctx.lineWidth = 16;
+    ctx.translate(4, 6);
+    ctx.stroke(hole);
+    ctx.restore();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke(hole);
+  }
+
   private renderHay(): void {
     const ctx = this.ctx;
     const g = this.game;
     const cs = this.cell;
     const { bx, by } = this;
     const size = cs * LOFT;
-    // The barn around the loft.
-    ctx.fillStyle = '#7a3a2e';
-    ctx.fillRect(0, 0, this.vw, this.vh);
-    // Loft walls, with the door on the right at the wagon's row.
     const wall = Math.max(8, cs * 0.22);
-    ctx.fillStyle = C.woodDark;
-    ctx.fillRect(bx - wall, by - wall, size + wall * 2, size + wall * 2);
-    // Floor planks.
-    for (let i = 0; i < LOFT * 2; i++) {
-      ctx.fillStyle = i % 2 ? '#c4935f' : '#b8864f';
-      ctx.fillRect(bx, by + (i * size) / (LOFT * 2), size, size / (LOFT * 2));
-    }
-    ctx.strokeStyle = 'rgba(59,42,32,0.25)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= LOFT; i++) {
-      ctx.beginPath();
-      ctx.moveTo(bx + i * cs, by);
-      ctx.lineTo(bx + i * cs, by + size);
-      ctx.stroke();
-    }
-    // Loose straw.
-    ctx.strokeStyle = 'rgba(240,210,120,0.55)';
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 40; i++) {
-      const x = bx + ((i * 97) % 100) / 100 * size;
-      const y = by + ((i * 61) % 100) / 100 * size;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 6, y + 2);
-      ctx.stroke();
-    }
+    this.backdrop.draw(ctx, (c) => this.paintLoft(c), `loft${cs}|${bx}|${by}`);
     // The open door, and the daylight through it.
     const dy = by + 2 * cs;
     ctx.fillStyle = '#9fd47a';
@@ -292,16 +361,20 @@ export class PuzzleView {
     // A hay bale: straw, two twine bands across it.
     ctx.beginPath();
     ctx.roundRect(x + pad, y + pad, w - pad * 2, h - pad * 2, cs * 0.12);
-    ctx.fillStyle = p.len === 3 ? '#dcb85a' : '#e8c76a';
+    const straw = ctx.createLinearGradient(x, y, x + w * 0.5, y + h);
+    straw.addColorStop(0, '#f9e39a');
+    straw.addColorStop(0.4, p.len === 3 ? '#dfbb5c' : '#e8c76a');
+    straw.addColorStop(1, '#b98a3c');
+    ctx.fillStyle = straw;
     ctx.fill();
     ctx.strokeStyle = C.ink;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(150,110,40,0.55)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) {
-      const sx = x + pad + ((i * 37) % 90) / 100 * (w - pad * 2);
-      const sy = y + pad + ((i * 53) % 80) / 100 * (h - pad * 2) + 4;
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 26 * p.len; i++) {
+      const sx = x + pad + 2 + hash2(i, 1, 44) * (w - pad * 2 - 11);
+      const sy = y + pad + 2 + hash2(i, 2, 44) * (h - pad * 2 - 11);
+      ctx.strokeStyle = i % 2 ? 'rgba(130,88,30,0.42)' : 'rgba(255,246,196,0.6)';
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(sx + (p.dir === 'h' ? 7 : 2), sy + (p.dir === 'h' ? 1 : 7));
@@ -338,17 +411,8 @@ export class PuzzleView {
     const g = this.game;
     const cs = this.cell;
     const { bx, by } = this;
-    ctx.fillStyle = '#86c051';
-    ctx.fillRect(0, 0, this.vw, this.vh);
+    this.backdrop.draw(ctx, (c) => this.paintDig(c, b), `dig${cs}|${bx}|${by}`);
     const wetCells = wet(b, g.tiles);
-    // Packed dirt under the board.
-    ctx.beginPath();
-    ctx.roundRect(bx - 8, by - 8, cs * b.w + 16, cs * b.h + 16, 14);
-    ctx.fillStyle = C.dirtDark;
-    ctx.fill();
-    ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 2;
-    ctx.stroke();
     for (let y = 0; y < b.h; y++)
       for (let x = 0; x < b.w; x++) {
         const i = y * b.w + x;
@@ -357,8 +421,11 @@ export class PuzzleView {
         const cy = by + y * cs + cs / 2;
         ctx.beginPath();
         ctx.roundRect(cx - cs / 2 + 2, cy - cs / 2 + 2, cs - 4, cs - 4, 6);
-        ctx.fillStyle = (x + y) % 2 ? '#cfa66c' : '#c99e62';
+        ctx.fillStyle = (x + y) % 2 ? 'rgba(232,196,138,0.66)' : 'rgba(214,172,112,0.66)';
         ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,206,0.4)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(this.spin.get(i) ?? 0);

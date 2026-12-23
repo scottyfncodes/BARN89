@@ -1,6 +1,7 @@
 import type { Coat } from '../games/kitten/kittenTypes';
 import type { Emote, Kitten, Player } from '../games/kitten/types';
 import { C } from './palette';
+import { figureShadow } from './sunlight';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -439,9 +440,7 @@ export function drawRider(ctx: Ctx, s: RiderPose): void {
   ctx.save();
   ctx.translate(s.x, s.y);
   if (!s.ghost) {
-    ellipse(ctx, 2, 0, 40, 10);
-    ctx.fillStyle = C.shadowDeep;
-    ctx.fill();
+    figureShadow(ctx, 2, 0, 40, 10, 28, 74);
   }
   if (s.faceX < 0) ctx.scale(-1, 1);
   ctx.lineJoin = 'round';
@@ -738,9 +737,7 @@ export function drawKittenFigure(ctx: Ctx, k: KittenLook): void {
     ctx.stroke();
   }
   if (!k.ghost) {
-    ellipse(ctx, 0, 0, 10, 3.6);
-    ctx.fillStyle = C.shadow;
-    ctx.fill();
+    figureShadow(ctx, 0, 0, 10, 3.6, 7, 17);
   }
   if (k.faceX < 0) ctx.scale(-1, 1);
   ctx.lineJoin = 'round';

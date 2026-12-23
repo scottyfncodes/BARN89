@@ -2,6 +2,7 @@ import type { HatKind, PersonLook } from '../content/cast';
 import { drawHat } from './characters';
 import { drawKidThing, type KidThing } from './keepsakes';
 import { C } from './palette';
+import { figureShadow } from './sunlight';
 
 const KID_THINGS: readonly string[] = ['jar', 'fireflies', 'flowers', 'stick', 'paper'];
 const isKidThing = (h: HeldItem | undefined): h is KidThing => !!h && KID_THINGS.includes(h);
@@ -1027,9 +1028,7 @@ export function drawPerson(ctx: Ctx, L: PersonLook, p: PersonPose): void {
   ctx.save();
   ctx.translate(p.x, p.y);
   if (!p.ghost) {
-    ellipse(ctx, 1, 0, 14 * L.scale, 4.5 * L.scale);
-    ctx.fillStyle = C.shadow;
-    ctx.fill();
+    figureShadow(ctx, 1, 0, 14 * L.scale, 4.5 * L.scale, 8 * L.scale, 52 * L.scale);
   }
   ctx.scale(L.scale * (p.faceX < 0 ? -1 : 1), L.scale);
   ctx.lineJoin = 'round';

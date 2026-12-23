@@ -2,7 +2,7 @@ import './core/polyfill';
 import './style.css';
 import { KittenScene } from './app/kittenScene';
 import { $, formatTenths, Hint, setText, show, starRow, starSvg, Toast } from './app/dom';
-import { drawHero } from './app/hero';
+import { Hero } from './app/hero';
 import { Hud } from './app/hud';
 import { paintMap, type MapHit } from './app/mapScreen';
 import { MowerScene } from './app/mowerScene';
@@ -2749,7 +2749,12 @@ function syncSky(dt: number): void {
 // --- Main loop -------------------------------------------------------------------------------
 let warmed = false;
 let seasonT = 30;
-const hero = $<HTMLCanvasElement>('hero');
+const hero = new Hero($<HTMLCanvasElement>('hero'), $('title-controls'));
+// The barn's name board is painted, so it is painted again once its lettering has loaded.
+void document.fonts?.load('800 20px "Rokkitt"').then(() => {
+  hero.reset();
+  hubView.repaintSigns();
+}, () => undefined);
 /** `?fps`: the frame-rate overlay (ui/fpsMeter.ts). */
 const fpsMeter = new URLSearchParams(location.search).has('fps') ? new FpsMeter($('app')) : null;
 function frame(now: number): void {
@@ -2807,7 +2812,7 @@ function tick(now: number): void {
     hub.clock += dt;
     hubView.update(dt, 'title');
     hubView.render(1);
-    if (!stack.length) drawHero(hero, hub.clock, reducedMotion);
+    if (!stack.length) hero.draw(hub.clock, reducedMotion, { light: sky.light, weather: sky.weather, season: hubView.season, holiday: seasonAt(clockNow()).christmas });
     if (!warmed) warmed = hubView.warm(hubView.cam.x, hubView.cam.y, 2) === 0;
   }
   requestAnimationFrame(frame);

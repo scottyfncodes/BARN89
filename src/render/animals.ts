@@ -1,5 +1,6 @@
 import type { DogDef, DonkeyDef } from '../content/cast';
 import { C } from './palette';
+import { figureShadow } from './sunlight';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -365,9 +366,8 @@ export function drawDog(ctx: Ctx, d: DogDef, s: DogLook): void {
   ctx.save();
   ctx.translate(s.x, s.y);
   if (!s.ghost) {
-    ellipse(ctx, 0, 0, 16 * (d.size ?? 1), 4.5 * (d.size ?? 1));
-    ctx.fillStyle = C.shadow;
-    ctx.fill();
+    const k = d.size ?? 1;
+    figureShadow(ctx, 0, 0, 16 * k, 4.5 * k, 14 * k, 24 * k);
   }
   if (s.faceX < 0) ctx.scale(-1, 1);
   if (d.size) ctx.scale(d.size, d.size);
@@ -504,9 +504,7 @@ export function drawDonkey(ctx: Ctx, d: DonkeyDef, s: DonkeyLook): void {
   ctx.save();
   ctx.translate(s.x, s.y);
   if (!s.ghost) {
-    ellipse(ctx, 0, 0, 30, 7);
-    ctx.fillStyle = C.shadow;
-    ctx.fill();
+    figureShadow(ctx, 0, 0, 30, 7, 25, 48);
   }
   if (s.faceX < 0) ctx.scale(-1, 1);
   ctx.lineJoin = 'round';
@@ -525,10 +523,7 @@ export function drawDonkey(ctx: Ctx, d: DonkeyDef, s: DonkeyLook): void {
 export function drawChicken(ctx: Ctx, x: number, y: number, dir: number, peck: boolean, brown: boolean, flap = 0, rooster = false, low = false): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.beginPath();
-  ctx.ellipse(0, 0, rooster ? 8 : 7, 2.5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = C.shadow;
-  ctx.fill();
+  figureShadow(ctx, 0, 0, rooster ? 8 : 7, 2.5, 6, rooster ? 20 : 15);
   ctx.scale(dir, 1);
   if (rooster) ctx.scale(1.15, 1.15);
   if (low) {

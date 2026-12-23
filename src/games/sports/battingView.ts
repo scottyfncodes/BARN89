@@ -4,6 +4,7 @@ import { drawDog } from '../../render/animals';
 import { C } from '../../render/palette';
 import { drawPerson } from '../../render/people';
 import { SWING_T, type BattingEvent, type BattingGame, type Grade, type PitchKind } from './batting';
+import { Backdrop, paintBale } from '../../render/scenery';
 import { arenaBackdrop, ballShadow, baseball, bat, Calls, fromLocal, SideStage, type Ctx } from './draw';
 
 const AXLE = DOGS.find((d) => d.id === 'axle')!;
@@ -31,6 +32,7 @@ export class BattingView {
   /** Out in the field behind the pitcher, when there's a third. */
   fielder: FamilyId | null = null;
   hat: HatKind | undefined;
+  private readonly backdrop = new Backdrop();
   private ctx: Ctx;
   private stage: SideStage;
   private calls = new Calls();
@@ -152,26 +154,10 @@ export class BattingView {
     const g = this.game;
     const st = this.stage;
     st.begin(ctx);
-    arenaBackdrop(ctx, st);
+    this.backdrop.draw(ctx, (c) => arenaBackdrop(c, st));
 
     // Hay to stop the ones that get by.
-    for (const [bx, by, bw] of [[-4, 0, 40], [-6, 25, 38]] as const) {
-      ctx.beginPath();
-      ctx.roundRect(bx, -by - 25, bw, 25, 3);
-      ctx.fillStyle = '#e8c76a';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = C.ink;
-      ctx.stroke();
-      ctx.strokeStyle = '#9a6b42';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(bx + bw * 0.3, -by - 25);
-      ctx.lineTo(bx + bw * 0.3, -by);
-      ctx.moveTo(bx + bw * 0.7, -by - 25);
-      ctx.lineTo(bx + bw * 0.7, -by);
-      ctx.stroke();
-    }
+    for (const [bx, by, bw] of [[-4, 0, 40], [-6, 25, 38]] as const) paintBale(ctx, bx, -by, bw, 25);
     // Home plate, and a little rise for the pitcher.
     ctx.beginPath();
     ctx.ellipse(PITCHER_X, 3, 30, 5, 0, 0, Math.PI * 2);

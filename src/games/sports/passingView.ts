@@ -2,6 +2,7 @@ import { DOGS, FAMILY, type FamilyId, type HatKind } from '../../content/cast';
 import { clamp, lerp } from '../../core/math';
 import { drawDog } from '../../render/animals';
 import { C } from '../../render/palette';
+import { Backdrop, paintLawn, stamp } from '../../render/scenery';
 import { drawPerson } from '../../render/people';
 import { Calls, football, type Ctx } from './draw';
 import { CATCH_R, FIELD, QB, type PassingEvent, type PassingGame } from './passing';
@@ -20,6 +21,7 @@ export class PassingView {
   passer: FamilyId = 'natalie';
   receivers: [FamilyId, FamilyId] = ['jay', 'jason'];
   hat: HatKind | undefined;
+  private readonly backdrop = new Backdrop();
   private ctx: Ctx;
   private vw = 1;
   private vh = 1;
@@ -123,42 +125,25 @@ export class PassingView {
     });
   }
 
-  render(): void {
-    const ctx = this.ctx;
-    const g = this.game;
+  /** The field, its chalk and the lawn round it: painted once. */
+  private paintField(ctx: Ctx): void {
     const s = this.s;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    // The lawn around the field.
-    ctx.fillStyle = C.grass;
-    ctx.fillRect(0, 0, this.vw, this.vh);
-    ctx.strokeStyle = C.grassDark;
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 70; i++) {
-      const x = (((i * 97) % 1000) / 1000) * this.vw;
-      const y = (((i * 61 + 13) % 1000) / 1000) * this.vh;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 2, y - 6);
-      ctx.moveTo(x + 3, y);
-      ctx.lineTo(x + 4, y - 7);
-      ctx.stroke();
-    }
-
+    paintLawn(ctx, this.vw, this.vh);
     // Everything flat on the grass is drawn in field units: x across, y up the field.
     const o = this.at(0, 0);
     if (this.wide) ctx.setTransform(0, this.dpr * s, this.dpr * s, 0, this.dpr * o.x, this.dpr * o.y);
     else ctx.setTransform(this.dpr * s, 0, 0, -this.dpr * s, this.dpr * o.x, this.dpr * o.y);
     const W = FIELD.halfW;
-    ctx.fillStyle = C.lawn;
+    ctx.fillStyle = '#7fb84a';
     ctx.fillRect(-W, 0, W * 2, FIELD.length);
     // Mowing stripes, five yards wide.
-    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    ctx.fillStyle = 'rgba(240,255,190,0.17)';
     for (let y = 20; y < FIELD.length; y += 100) ctx.fillRect(-W, y, W * 2, 50);
     // The end zone, in barn red.
     ctx.fillStyle = '#ad4334';
     ctx.fillRect(-W, FIELD.endZone, W * 2, FIELD.length - FIELD.endZone);
+    // Mown close: the nap shows through the stripes and the paint alike.
+    stamp(ctx, 'grass', -W, 0, W * 2, FIELD.length, '#e6f2a0', '#3c6b2c', 300);
     // Chalk: the edge, a line every ten yards, the line everyone starts on.
     ctx.strokeStyle = 'rgba(255,250,240,0.9)';
     ctx.lineWidth = 2.6;
@@ -188,7 +173,23 @@ export class PassingView {
     ctx.lineTo(W, FIELD.line);
     ctx.stroke();
     ctx.restore();
+  }
 
+  render(): void {
+    const ctx = this.ctx;
+    const g = this.game;
+    const s = this.s;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    this.backdrop.draw(ctx, (c) => this.paintField(c));
+
+    // Everything flat on the grass is drawn in field units: x across, y up the field.
+    const o = this.at(0, 0);
+    if (this.wide) ctx.setTransform(0, this.dpr * s, this.dpr * s, 0, this.dpr * o.x, this.dpr * o.y);
+    else ctx.setTransform(this.dpr * s, 0, 0, -this.dpr * s, this.dpr * o.x, this.dpr * o.y);
+
+    const W = FIELD.halfW;
     // The play, chalked on like a page from a playbook.
     const routeAlpha = g.phase === 'huddle' ? Math.min(1, g.t * 4) : g.phase === 'live' ? 0.42 : 0;
     if (routeAlpha > 0) {
@@ -330,7 +331,7 @@ export class PassingView {
     ctx.fillStyle = 'rgba(255,250,240,0.8)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `900 ${Math.round(17 * s)}px Rockwell, "Roboto Slab", Georgia, serif`;
+    ctx.font = `900 ${Math.round(17 * s)}px "Rokkitt", Rockwell, Georgia, serif`;
     for (const yards of [10, 20]) {
       for (const side of [-1, 1]) {
         const p = this.at(side * (FIELD.halfW - 26), FIELD.line + yards * 10 + (this.wide ? 0 : 15));
@@ -340,7 +341,7 @@ export class PassingView {
     const mid = this.at(0, (FIELD.endZone + FIELD.length) / 2);
     ctx.translate(mid.x, mid.y);
     if (this.wide) ctx.rotate(-Math.PI / 2);
-    ctx.font = `900 ${Math.round(23 * s)}px Rockwell, "Roboto Slab", Georgia, serif`;
+    ctx.font = `900 ${Math.round(23 * s)}px "Rokkitt", Rockwell, Georgia, serif`;
     ctx.fillStyle = 'rgba(255,250,240,0.85)';
     ctx.fillText('B A R N   8 9', 0, 1);
     ctx.restore();

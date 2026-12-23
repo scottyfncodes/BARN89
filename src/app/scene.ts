@@ -1,8 +1,6 @@
 import type { Sfx } from '../audio/sfx';
 import type { Cosmetics } from '../core/save';
-import type { BuildingSprites, TreeSprites } from '../render/sprites';
-import type { TerrainTiles } from '../render/terrain';
-import type { Decor } from '../render/worldView';
+import type { Decor, SharedCaches } from '../render/worldView';
 import type { Controls } from '../ui/input';
 import type { Hint, Toast } from './dom';
 import type { Hud } from './hud';
@@ -23,7 +21,7 @@ export interface SceneContext {
   hud: Hud;
   toast: Toast;
   hint: Hint;
-  caches: { tiles: TerrainTiles; trees: TreeSprites; buildings: BuildingSprites };
+  caches: SharedCaches;
 }
 
 /** A minigame running full screen. The app owns the loop, menus and results. */

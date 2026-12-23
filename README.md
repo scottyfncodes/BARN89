@@ -182,7 +182,9 @@ src/
   games/workshop/       Blue Star workshop: sanding and painting grid, renderer
   games/sports/         Barn Hoops, Go Long, Arena Volleyball, Batting Practice: rules and renderers; draw.ts is their shared stage and balls
   games/fishing/        Creek Fishing: rules (fishing.ts), the fish and tackle (fishArt.ts), side-view renderer
-  render/               worldView.ts (shared map renderer), terrain, sprites, people, animals, vehicles
+  render/               worldView.ts (shared map renderer), terrain, sprites, people, animals, vehicles;
+                        paint.ts (brushwork), foliage, buildings, sunlight.ts (cast shadows, lamp light),
+                        scenery.ts (skies, hills and backdrops for the title and the side-on games)
   world/                the map (ranch.ts), collision, navigation grid, shared world
   ui/input.ts           touch joystick, buttons, tap mode
   ui/fpsMeter.ts        the ?fps overlay
@@ -205,4 +207,4 @@ scripts/make-icons.mjs  regenerates PNG icons from public/icon.svg
 
 ## Artwork
 
-Everything you see is drawn in code for this project (`src/render/`), and the app icon in `public/` (`icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) was made for it too. None of it comes from a third-party asset pack. All rights reserved by the family.
+Everything you see is drawn in code for this project (`src/render/`), and the app icon in `public/` (`icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) was made for it too. None of it comes from a third-party asset pack. The one outside piece is the lettering: Rokkitt, by the Rokkitt Project Authors, under the SIL Open Font License (`src/assets/fonts/`). All rights reserved by the family.
