@@ -30,7 +30,7 @@ const yOf = (d: number): number => -(SURF - d);
 export class FishingView {
   insetTop = 0;
   angler: FamilyId = 'natalie';
-  partner: FamilyId = 'grandpa';
+  partner: FamilyId = 'jason';
   hat: HatKind | undefined;
   /** The turtle has been splashed off its log (the scene says something, once). */
   turtleStartled = false;

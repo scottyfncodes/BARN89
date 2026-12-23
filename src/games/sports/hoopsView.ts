@@ -14,7 +14,7 @@ const FIGURE = 1.35;
 export class HoopsView {
   insetTop = 0;
   shooter: FamilyId = 'jay';
-  rebounder: FamilyId = 'grandpa';
+  rebounder: FamilyId = 'natalie';
   hat: HatKind | undefined;
   /** Aim from the scene: direction (y up) and power 0..1. */
   aim: { dx: number; dy: number; power: number } | null = null;

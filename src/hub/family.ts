@@ -13,8 +13,8 @@ import type { CollisionWorld } from '../world/collision';
  * and turns to talk, and their prompt goes wherever they are.
  */
 
-export type NpcHold = 'basket' | 'axe' | 'rake' | 'putter' | 'can' | 'pail' | null;
-export type Gesture = 'toss' | 'swing' | 'point' | 'look' | 'wave' | 'rake' | 'putt' | 'throw' | 'catch' | 'water';
+export type NpcHold = 'basket' | 'axe' | 'rake' | 'putter' | 'can' | 'pail' | 'pole' | null;
+export type Gesture = 'toss' | 'swing' | 'point' | 'look' | 'wave' | 'rake' | 'putt' | 'throw' | 'catch' | 'water' | 'cast';
 
 export interface NpcStop {
   id: string;
@@ -32,6 +32,8 @@ export interface NpcStop {
   roam: number;
   /** How long they stay before moving on (only matters for people with more than one spot). */
   stay: [number, number];
+  /** Away from their own game: it waits where it always is, and another one's station is right here. */
+  away?: boolean;
 }
 
 export interface Npc {
@@ -138,6 +140,9 @@ export const HENS_SPOT = { x: 1296, y: 1196 };
 export const DONKEY_SPOT = { x: 1190, y: 1630 };
 export const PUPS_SPOT = { x: 1720, y: 760 };
 
+/** Where Dad fishes: on the bank of the fishing hole, a step along from the station. */
+export const CREEK_SPOT = { x: 420, y: 2538 };
+
 /** Grandpa's putting green in his fenced back yard, and where he stands to putt. */
 export const PUTTING_GREEN = { x: 1952, y: 738 };
 const PUTT_FROM = { x: 1892, y: 744 };
@@ -145,8 +150,12 @@ const PUTT_FROM = { x: 1892, y: 744 };
 export const NPC_ROUTINES: Record<FamilyId, NpcStop[]> = {
   // Scattering feed for the chickens beside her.
   megan: [{ id: 'coop', at: station('megan'), hold: 'basket', gesture: 'toss', gestureT: 0.6, gap: [3, 6], face: -1, roam: 44, stay: [20, 40] }],
-  // A practice swing or two at the woodpile.
-  jason: [{ id: 'woodpile', at: station('jason'), hold: 'axe', gesture: 'swing', gestureT: 1.4, gap: [4, 7], face: 0, roam: 0, stay: [20, 40] }],
+  jason: [
+    // A practice swing or two at the woodpile.
+    { id: 'woodpile', at: station('jason'), hold: 'axe', gesture: 'swing', gestureT: 1.4, gap: [4, 7], face: 0, roam: 0, stay: [20, 40] },
+    // Down at the creek with a line in the water, beside the Creek Fishing station.
+    { id: 'creek', at: CREEK_SPOT, hold: 'pole', gesture: 'cast', gestureT: 1.6, gap: [5, 9], face: 1, roam: 0, stay: [45, 70], away: true },
+  ],
   // Walking a lap around his mower.
   jay: [{ id: 'mower', at: station('jay'), hold: null, gesture: 'look', gestureT: 1.2, gap: [3, 7], face: 0, roam: 40, stay: [20, 40] }],
   // Keeping an eye on the arena for loose cats.
@@ -300,6 +309,9 @@ export interface Putt {
   roll: number;
   sinks: boolean;
 }
+
+/** Free to head off somewhere (nobody calls Dad away from the creek while he's fishing). */
+const free = (n: Npc): boolean => !n.outing && !n.attending && n.busyT <= 0 && !n.stop.away;
 
 type Mover = (a: Npc, target: Vec, speed: number, dt: number) => void;
 
@@ -808,7 +820,6 @@ export class FamilyLife {
     let s = this.sport;
     if (!s) {
       this.sportT -= dt;
-      const free = (n: Npc) => !n.outing && !n.attending && n.busyT <= 0;
       if (this.sportT > 0 || !free(jay) || !free(jason)) return;
       s = this.sport = {
         sport: SPORTS[this.sportN++ % SPORTS.length],
@@ -925,7 +936,6 @@ export class FamilyLife {
       const nat = npcs.find((n) => n.who === MOTO_RIDERS.passenger);
       if (!jason || !nat) return;
       this.motoT -= dt;
-      const free = (n: Npc) => !n.outing && !n.attending && n.busyT <= 0;
       if (this.motoT <= 0 && free(jason) && free(nat)) this.startMoto(npcs, null);
       return;
     }

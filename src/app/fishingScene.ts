@@ -1,11 +1,11 @@
+import { companion } from '../content/activities';
 import type { FamilyId, HatKind } from '../content/cast';
 import { FishingGame, weight, type FishingEvent, type FishingRound } from '../games/fishing/fishing';
 import { FishingView } from '../games/fishing/fishingView';
-import { partner } from '../games/sports/draw';
 import { ICONS } from './dom';
 import type { GameScene, SceneContext, SceneResult } from './scene';
 
-/** Fishing at the creek hole with Grandpa: put the worm where the fish are, hook them, and get them in. */
+/** Fishing at the creek hole with Dad: put the worm where the fish are, hook them, and get them in. */
 export class FishingScene implements GameScene {
   readonly challenge: string;
   readonly game: FishingGame;
@@ -28,7 +28,7 @@ export class FishingScene implements GameScene {
     this.game = new FishingGame(round);
     this.view = new FishingView(ctx.canvas, this.game);
     this.view.angler = who;
-    this.view.partner = partner('grandpa', who, 'jay');
+    this.view.partner = companion(round.id, who);
     this.view.hat = hat;
   }
 

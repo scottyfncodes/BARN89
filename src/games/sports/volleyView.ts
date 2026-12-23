@@ -18,6 +18,8 @@ export class VolleyView {
   insetTop = 0;
   you: FamilyId = 'jay';
   them: FamilyId = 'natalie';
+  /** Back by the net post, pleased for whoever wins the point. */
+  watching: FamilyId | null = null;
   hat: HatKind | undefined;
   private ctx: Ctx;
   private stage: SideStage;
@@ -114,6 +116,8 @@ export class VolleyView {
 
     // Annie, watching from the back corner.
     drawDog(ctx, ANNIE, { x: HALF - 40, y: -24, faceX: -1, pose: this.wag > 0.6 ? 'sit' : 'lie', phase: 0, clock: this.clock, wag: this.wag });
+
+    if (this.watching) drawPerson(ctx, FAMILY[this.watching].look, { x: -20, y: -26, faceX: 1, speed01: 0, walkPhase: 0, clock: this.clock + 1.7, action: this.cheerT > 0 ? 'cheer' : 'none' });
 
     // Far post, then the net running back to it.
     const post = (x: number, base: number, top: number) => {

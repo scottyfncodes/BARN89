@@ -1,11 +1,11 @@
+import { companion } from '../content/activities';
 import { FAMILY, type FamilyId, type HatKind } from '../content/cast';
-import { partner } from '../games/sports/draw';
 import { HoopsGame, SPOTS, type HoopsEvent, type HoopsRound } from '../games/sports/hoops';
 import { HoopsView } from '../games/sports/hoopsView';
 import { formatTime, ICONS } from './dom';
 import type { GameScene, SceneContext, SceneResult } from './scene';
 
-/** Barn Hoops: shooting baskets in the old wedding barn, Grandpa on rebounds. */
+/** Barn Hoops: shooting baskets in the old wedding barn, Natalie on rebounds. */
 export class HoopsScene implements GameScene {
   readonly challenge: string;
   readonly game: HoopsGame;
@@ -22,7 +22,7 @@ export class HoopsScene implements GameScene {
     this.challenge = round.id;
     this.game = new HoopsGame(round);
     this.view = new HoopsView(ctx.canvas, this.game);
-    this.helper = partner('grandpa', who, 'jay');
+    this.helper = companion(round.id, who);
     this.view.shooter = who;
     this.view.rebounder = this.helper;
     this.view.hat = hat;

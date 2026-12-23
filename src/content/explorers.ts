@@ -53,6 +53,10 @@ export const GREETINGS: Record<FamilyId, Partial<Record<FamilyId, string>>> = {
 
 /** What Grandpa calls out now and then, happy as anything. Edit to sound like him. */
 export const GRANDPA_CHEER = ['Beautiful day!', 'Living the dream!', "Can't complain!", 'Another good one!', 'Blessed!', 'Keeps me young!', 'Good day for it!'];
+/** When rain comes after a dry stretch, now and then. */
+export const GRANDPA_RAIN = 'Thank the Lord. We sure needed that.';
+/** Once in a long while, when the sun is out. */
+export const GRANDPA_THANKS = ['Thank you, Lord, for a day like this.', "We've got it pretty good out here."];
 /** And when there's nothing in his hands for a minute. */
 export const GRANDPA_BUSY = ['Gotta stay busy!', "Something needs fixing somewhere!", 'Idle hands!'];
 

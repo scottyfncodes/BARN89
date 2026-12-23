@@ -297,6 +297,10 @@ async function portrait() {
     await b89(page, ([x, y]) => window.__b89.hub.teleport(x, y), [x, y]);
     await page.waitForTimeout(300);
     check(`the ${id} station offers its game`, (await b89(page, () => window.__b89.hub.nearStation?.id)) === id);
+    // The right person asks (Grandpa is exploring here).
+    const asks = { hoops: 'Natalie', passing: 'Jay', volley: 'Natalie', batting: 'Dad', fishing: 'Dad' }[id];
+    const line = await b89(page, () => document.getElementById('prompt-line').textContent);
+    check(`the ${id} station is ${asks}'s`, line.startsWith(asks), line);
   }
   // Barn Hoops: pull back and down, let go, and the ball is in the air.
   await b89(page, () => window.__b89.startChallenge('hoops-1'));
