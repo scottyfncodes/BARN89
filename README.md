@@ -170,7 +170,7 @@ To add it to an iPhone Home Screen: open the link in Safari, then Share > Add to
 ```
 src/
   main.ts               app shell: title, homestead, menus, results, the main loop
-  app/                  scene adapters (kittenScene, mowerScene, woodScene), HUD, hero art, map screen
+  app/                  scene adapters (kittenScene, mowerScene, woodScene), HUD, hero art, map screen; edgeTint.ts matches the phone's status bar strip to the scene
   content/              cast.ts (the family, animals and gift tag), activities.ts (games, challenges, rewards), rides.ts (the five rides), sky.ts (the day and the weather), seasons.ts, adventures.ts (the kids' adventures)
   core/                 math, save.ts (local persistence), backup.ts (backup codes), device.ts (Safari tab check), toastSpot.ts (where messages go so they cover nothing), hitStop.ts (the beat of stillness on a great hit)
   hub/                  homestead.ts (explore sim: NPCs, dogs, donkeys, cats, missions), hubView.ts, missions.ts, chickens.ts (the flock), creek.ts (frogs, rocks, digs)
