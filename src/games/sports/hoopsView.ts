@@ -1,7 +1,8 @@
 import { DOGS, FAMILY, type FamilyId, type HatKind } from '../../content/cast';
-import { clamp, hash2, lerp } from '../../core/math';
+import { clamp, lerp } from '../../core/math';
 import { drawDog } from '../../render/animals';
 import { C } from '../../render/palette';
+import { Backdrop, paintBale, paintBoards } from '../../render/scenery';
 import { drawPerson } from '../../render/people';
 import { ballShadow, basketball, Calls, SideStage, type Ctx } from './draw';
 import { BALL_R, BOARD, COURT_W, RELEASE_H, RELEASE_X, RIM, SPOTS, type HoopsEvent, type HoopsGame } from './hoops';
@@ -18,6 +19,7 @@ export class HoopsView {
   hat: HatKind | undefined;
   /** Aim from the scene: direction (y up) and power 0..1. */
   aim: { dx: number; dy: number; power: number } | null = null;
+  private readonly backdrop = new Backdrop();
   private ctx: Ctx;
   private stage: SideStage;
   private calls = new Calls();
@@ -181,105 +183,8 @@ export class HoopsView {
   }
 
   private drawBarn(ctx: Ctx): void {
-    const st = this.stage;
     const g = this.game;
-    const x0 = st.left - 4;
-    const w = st.right - st.left + 8;
-    // Whitewashed boards.
-    ctx.fillStyle = '#efe4cb';
-    ctx.fillRect(x0, -st.top - 4, w, st.top + 8);
-    ctx.strokeStyle = 'rgba(110,74,45,0.16)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (let x = Math.floor(st.left / 26) * 26; x <= st.right; x += 26) {
-      ctx.moveTo(x, -st.top - 4);
-      ctx.lineTo(x, 0);
-    }
-    ctx.stroke();
-    // The number, painted on a long time ago.
-    ctx.save();
-    ctx.globalAlpha = 0.13;
-    ctx.fillStyle = C.barnRed;
-    ctx.font = '900 150px Rockwell, "Roboto Slab", Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText('89', 176, -62);
-    ctx.restore();
-    // A beam along the wall with the party lights still strung from it.
-    const beam = 236;
-    ctx.fillStyle = C.woodDark;
-    ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.rect(x0, -beam - 12, w, 12);
-    ctx.fill();
-    ctx.stroke();
-    const span = 104;
-    for (let i = Math.floor(st.left / span) - 1; i * span < st.right; i++) {
-      const ax = i * span + 22;
-      ctx.beginPath();
-      ctx.moveTo(ax, -beam);
-      ctx.quadraticCurveTo(ax + span / 2, -beam + 30, ax + span, -beam);
-      ctx.strokeStyle = C.ink;
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-      for (let j = 1; j < 6; j++) {
-        const t = j / 6;
-        const lx = ax + span * t;
-        const ly = -beam + 30 * 2 * t * (1 - t);
-        ctx.beginPath();
-        ctx.arc(lx, ly + 3.2, 3, 0, Math.PI * 2);
-        ctx.fillStyle = (i * 5 + j) % 3 ? '#ffd98a' : '#fff3c4';
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
-    // Hay stacked in the corner.
-    for (const [bx, by, bw] of [[-26, 0, 56], [30, 0, 52], [0, 32, 56]] as const) {
-      ctx.beginPath();
-      ctx.roundRect(bx, -by - 32, bw, 32, 3);
-      ctx.fillStyle = '#e8c76a';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = C.ink;
-      ctx.stroke();
-      ctx.strokeStyle = '#9a6b42';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(bx + bw * 0.3, -by - 32);
-      ctx.lineTo(bx + bw * 0.3, -by);
-      ctx.moveTo(bx + bw * 0.7, -by - 32);
-      ctx.lineTo(bx + bw * 0.7, -by);
-      ctx.stroke();
-    }
-    // Floorboards, worn pale down the middle.
-    ctx.fillStyle = '#b98556';
-    ctx.fillRect(x0, 0, w, -st.bottom + 8);
-    ctx.fillStyle = 'rgba(255,240,210,0.16)';
-    ctx.fillRect(40, 0, 330, 12);
-    // Long boards running the length of the barn, a butt joint here and there.
-    ctx.strokeStyle = 'rgba(59,42,32,0.2)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    let row = 0;
-    for (let y = 26; y < -st.bottom + 8; y += 20 + row * 7, row++) {
-      ctx.moveTo(x0, y);
-      ctx.lineTo(x0 + w, y);
-      const next = y + 20 + (row + 1) * 7;
-      for (let i = Math.floor(st.left / 290) - 1; i * 290 < st.right; i++) {
-        const x = i * 290 + hash2(i, row, 31) * 250;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, next);
-      }
-    }
-    ctx.stroke();
-    ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x0, 0);
-    ctx.lineTo(x0 + w, 0);
-    ctx.stroke();
+    this.backdrop.draw(ctx, (c) => this.paintBarn(c));
     // A strip of tape for every spot, and what a basket is worth from there.
     ctx.font = '900 12px ui-rounded, system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -296,14 +201,110 @@ export class HoopsView {
       ctx.fillStyle = on ? C.ink : 'rgba(59,42,32,0.5)';
       ctx.fillText(String(sp.points), sp.x, 21);
     });
-    // The post the hoop hangs from.
+  }
+
+  /** The inside of the barn, painted once. */
+  private paintBarn(ctx: Ctx): void {
+    const st = this.stage;
+    const x0 = st.left - 4;
+    const w = st.right - st.left + 8;
+    // Whitewashed boards, warm where the lights catch them and dim up in the rafters.
+    paintBoards(ctx, x0, -st.top - 4, w, st.top + 8, '#e9dcc0', { size: 26, upright: true, seed: 8, vary: 0.24 });
+    const glow = ctx.createLinearGradient(0, -st.top, 0, 0);
+    glow.addColorStop(0, 'rgba(58,34,44,0.72)');
+    glow.addColorStop(Math.max(0.05, 1 - 250 / Math.max(260, st.top)), 'rgba(58,34,44,0.4)');
+    glow.addColorStop(Math.max(0.1, 1 - 200 / Math.max(260, st.top)), 'rgba(255,214,140,0.2)');
+    glow.addColorStop(1, 'rgba(92,54,44,0.24)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x0, -st.top - 4, w, st.top + 8);
+    // Afternoon through the high window, thrown across the boards.
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    const ray = ctx.createLinearGradient(40, -230, 210, 0);
+    ray.addColorStop(0, 'rgba(255,240,190,0.95)');
+    ray.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = ray;
     ctx.beginPath();
-    ctx.rect(362, -beam, 12, beam);
-    ctx.fillStyle = C.wood;
+    ctx.moveTo(20, -236);
+    ctx.lineTo(96, -236);
+    ctx.lineTo(262, 0);
+    ctx.lineTo(120, 0);
     ctx.fill();
+    ctx.restore();
+    // The number, painted on a long time ago.
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    ctx.fillStyle = C.barnRed;
+    ctx.font = '900 150px "Rokkitt", Rockwell, Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('89', 176, -62);
+    ctx.restore();
+    // A beam along the wall with the party lights still strung from it.
+    const beam = 236;
+    paintBoards(ctx, x0, -beam - 14, w, 14, '#7a5234', { size: 14, seed: 3, vary: 0.2 });
+    ctx.fillStyle = 'rgba(48,26,34,0.3)';
+    ctx.fillRect(x0, -beam, w, 7);
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(x0, -beam - 14, w, 14);
+    const span = 104;
+    for (let i = Math.floor(st.left / span) - 1; i * span < st.right; i++) {
+      const ax = i * span + 22;
+      ctx.beginPath();
+      ctx.moveTo(ax, -beam);
+      ctx.quadraticCurveTo(ax + span / 2, -beam + 30, ax + span, -beam);
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      for (let j = 1; j < 6; j++) {
+        const t = j / 6;
+        const lx = ax + span * t;
+        const ly = -beam + 30 * 2 * t * (1 - t);
+        const halo = ctx.createRadialGradient(lx, ly + 3.2, 1, lx, ly + 3.2, 17);
+        halo.addColorStop(0, 'rgba(255,220,130,0.62)');
+        halo.addColorStop(1, 'rgba(255,220,130,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(lx - 17, ly - 14, 34, 34);
+        ctx.beginPath();
+        ctx.arc(lx, ly + 3.2, 3, 0, Math.PI * 2);
+        ctx.fillStyle = (i * 5 + j) % 3 ? '#ffd98a' : '#fff3c4';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    // Hay stacked in the corner.
+    ctx.fillStyle = 'rgba(48,26,34,0.28)';
+    ctx.fillRect(-20, -5, 122, 6);
+    for (const [bx, by, bw] of [[-26, 0, 56], [30, 0, 52], [0, 32, 56]] as const) paintBale(ctx, bx, -by, bw, 32);
+    // Floorboards running the length of the barn, worn pale down the middle.
+    const deep = -st.bottom + 8;
+    let y = 0;
+    for (let i = 0; y < deep; i++) {
+      const size = 17 + i * 7;
+      paintBoards(ctx, x0, y, w, size, '#bd8a58', { size, length: 250 + i * 40, seed: 40 + i, vary: 0.42 });
+      y += size;
+    }
+    const worn = ctx.createLinearGradient(0, 0, 0, deep);
+    worn.addColorStop(0, 'rgba(255,236,190,0.4)');
+    worn.addColorStop(0.3, 'rgba(255,236,190,0.08)');
+    worn.addColorStop(1, 'rgba(48,24,34,0.42)');
+    ctx.fillStyle = worn;
+    ctx.fillRect(x0, 0, w, deep);
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0 + w, 0);
+    ctx.stroke();
+    // The post the hoop hangs from.
+    ctx.fillStyle = 'rgba(48,26,34,0.28)';
+    ctx.fillRect(374, -beam, 9, beam);
+    paintBoards(ctx, 361, -beam, 13, beam, '#96683f', { size: 13, upright: true, seed: 5, vary: 0 });
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = C.ink;
-    ctx.stroke();
+    ctx.strokeRect(361, -beam, 13, beam);
   }
 
   private drawHoop(ctx: Ctx): void {

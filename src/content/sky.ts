@@ -71,22 +71,26 @@ export interface Light {
   lamps: number;
   /** 0 in daylight, 1 at the darkest of the night. */
   dark: number;
+  /** How far shadows reach per unit of height: short at midday, long at either end of the day. */
+  reach: number;
+  /** How firmly they fall: full in sun, faint by moonlight. */
+  shade: number;
 }
 
-/** [position, tint, warm, lamps, dark]. Interpolated in between, and round the loop. */
-const KEYS: [number, string, number, number, number][] = [
-  [0.0, '#d6bccb', 0.1, 0.55, 0.45],
-  [0.03, '#f7dfcb', 0.12, 0.1, 0.1],
-  [0.08, '#fdf4e6', 0.04, 0, 0],
-  [0.3, '#ffffff', 0, 0, 0],
-  [0.72, '#ffffff', 0, 0, 0],
-  [0.78, '#ffeccc', 0.08, 0, 0],
-  [0.84, '#ffd7a4', 0.14, 0.3, 0],
-  [0.885, '#f6b896', 0.13, 0.8, 0.15],
-  [0.91, '#b3a6cc', 0.04, 1, 0.65],
-  [0.935, '#8d95cc', 0, 1, 1],
-  [0.985, '#8d95cc', 0, 1, 1],
-  [1.0, '#d6bccb', 0.1, 0.55, 0.45],
+/** [position, tint, warm, lamps, dark, reach, shade]. Interpolated in between, and round the loop. */
+const KEYS: [number, string, number, number, number, number, number][] = [
+  [0.0, '#d6bccb', 0.1, 0.55, 0.45, 1.5, 0.4],
+  [0.03, '#f7dfcb', 0.12, 0.1, 0.1, 1.6, 0.8],
+  [0.08, '#fdf4e6', 0.04, 0, 0, 1.15, 0.95],
+  [0.3, '#ffffff', 0, 0, 0, 0.42, 1],
+  [0.72, '#ffffff', 0, 0, 0, 0.8, 1],
+  [0.78, '#ffeccc', 0.08, 0, 0, 1.1, 1],
+  [0.84, '#ffd7a4', 0.14, 0.3, 0, 1.55, 0.95],
+  [0.885, '#f6b896', 0.13, 0.8, 0.15, 1.9, 0.7],
+  [0.91, '#b3a6cc', 0.04, 1, 0.65, 1.7, 0.3],
+  [0.935, '#8d95cc', 0, 1, 1, 0.8, 0.4],
+  [0.985, '#8d95cc', 0, 1, 1, 0.8, 0.4],
+  [1.0, '#d6bccb', 0.1, 0.55, 0.45, 1.5, 0.4],
 ];
 
 const hex = (c: string): [number, number, number] => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -103,7 +107,7 @@ export function lightAt(pos: number): Light {
   const a = KEYS[i];
   const b = KEYS[i + 1];
   const t = smoothstep((p - a[0]) / (b[0] - a[0] || 1));
-  return { tint: mixHex(a[1], b[1], t), warm: lerp(a[2], b[2], t), lamps: lerp(a[3], b[3], t), dark: lerp(a[4], b[4], t) };
+  return { tint: mixHex(a[1], b[1], t), warm: lerp(a[2], b[2], t), lamps: lerp(a[3], b[3], t), dark: lerp(a[4], b[4], t), reach: lerp(a[5], b[5], t), shade: lerp(a[6], b[6], t) };
 }
 
 /* ---------------------------------------------------------------------------------------- */

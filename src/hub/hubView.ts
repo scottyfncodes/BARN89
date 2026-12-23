@@ -6,11 +6,10 @@ import { drawEmote, drawKittenFigure, star } from '../render/characters';
 import { shade } from '../render/furniture';
 import { C } from '../render/palette';
 import { drawPerson, paintPortrait, type PersonAction } from '../render/people';
-import { chimneyTop, type BuildingSprites, type TreeSprites } from '../render/sprites';
-import type { TerrainTiles } from '../render/terrain';
+import { chimneyTop } from '../render/buildings';
 import { BIKES, type WheelsId } from '../content/rides';
 import { drawMotorcycle, drawMower, drawRide, RIDE_SEAT, type MowerPaint } from '../render/vehicles';
-import { WorldView, type Box } from '../render/worldView';
+import { WorldView, type Box, type SharedCaches } from '../render/worldView';
 import { MOTO_PARKED, MOTO_RIDERS, MOWER_PARKED, type MotoSeat, type Npc, type Sport } from './family';
 import { AIR_TIME, BIG_JUMP, DAD_TRUCK, TRAMPOLINE, type HubEvent, type Homestead } from './homestead';
 import type { Critter } from './critters';
@@ -59,7 +58,7 @@ export class HubView extends WorldView {
   constructor(
     canvas: HTMLCanvasElement,
     private readonly hub: Homestead,
-    shared?: { tiles: TerrainTiles; trees: TreeSprites; buildings: BuildingSprites },
+    shared?: SharedCaches,
   ) {
     super(canvas, hub.map, shared);
     this.ambient.donkeys = false;

@@ -1,10 +1,11 @@
 import type { PersonLook } from '../../content/cast';
 import { hash2 } from '../../core/math';
 import { C } from '../../render/palette';
+import { paintBoards, paintClouds, paintField, paintHills, paintSky, paintTreeLine, paintVerge, skyFor, stamp } from '../../render/scenery';
 
 export type Ctx = CanvasRenderingContext2D;
 
-const CALL_FONT = 'Rockwell, "Roboto Slab", Georgia, serif';
+const CALL_FONT = '"Rokkitt", Rockwell, Georgia, serif';
 
 /** Screen pixels of ground kept below the feet on a side-on stage. */
 const GROUND = 78;
@@ -261,97 +262,127 @@ export function bat(ctx: Ctx, x: number, y: number, angle: number, len = 30): vo
 
 /**
  * The arena seen from inside it: sky, the tree line beyond, the board fence, and sand to stand on.
- * Fills the whole view; the ground line is y = 0.
+ * Fills the whole view; the ground line is y = 0. Made to be painted once, behind a Backdrop.
  */
 export function arenaBackdrop(ctx: Ctx, st: SideStage, barrels: number[] = []): void {
   const x0 = st.left - 4;
   const w = st.right - st.left + 8;
-  const far = 58;
-  const sky = ctx.createLinearGradient(0, -st.top, 0, -far);
-  sky.addColorStop(0, '#8fcbe8');
-  sky.addColorStop(1, '#fbe7b8');
-  ctx.fillStyle = sky;
-  ctx.fillRect(x0, -st.top - 4, w, st.top + 8);
-  // A few clouds, high up.
-  ctx.fillStyle = 'rgba(255,250,240,0.85)';
-  for (let i = 0; i < 4; i++) {
-    const cx = st.left + ((i + 0.5) / 4) * w + (hash2(i, 3, 9) - 0.5) * 60;
-    const cy = -(far + 120 + hash2(i, 5, 9) * Math.max(40, st.top - far - 180));
-    for (const [dx, dy, r] of [[-16, 2, 11], [0, -3, 15], [17, 3, 10]] as const) {
+  const far = 62;
+  const sky = skyFor();
+  ctx.save();
+  ctx.translate(x0, -st.top - 4);
+  const horizon = st.top + 4 - far;
+  paintSky(ctx, w, horizon, sky, { x: w * 0.16, y: horizon * 0.2 });
+  paintClouds(ctx, 0, horizon * 0.16, w, horizon * 0.5, sky, 9);
+  paintHills(ctx, w, horizon, sky, 1.3);
+  paintTreeLine(ctx, w, horizon + 3, 15, 'summer', sky, 4, 0.5);
+  paintField(ctx, w, horizon, horizon + 46, 'summer');
+  paintTreeLine(ctx, w, horizon + 12, 27, 'summer', sky, 23, 0.16);
+  ctx.restore();
+  // Sand: raked pale at the back, deeper and rougher at your feet.
+  const deep = -st.bottom + 8;
+  const sand = ctx.createLinearGradient(0, -30, 0, deep);
+  sand.addColorStop(0, '#f3dfb0');
+  sand.addColorStop(0.3, C.sand);
+  sand.addColorStop(1, '#c9a368');
+  ctx.fillStyle = sand;
+  ctx.fillRect(x0, -30, w, 30 + deep);
+  stamp(ctx, 'sand', x0, -30, w, 30 + deep, '#fff6da', '#a97d45', 260);
+  // Rake lines, opening out towards you.
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 9; i++) {
+    const y = -20 + i * i * 3.4 + i * 6;
+    if (y > deep) break;
+    for (const [dy, c] of [[0, 'rgba(150,108,58,0.24)'], [1.4, 'rgba(255,248,222,0.4)']] as const) {
+      ctx.strokeStyle = c;
       ctx.beginPath();
-      ctx.ellipse(cx + dx, cy + dy, r * 1.5, r * 0.8, 0, 0, Math.PI * 2);
-      ctx.fill();
+      for (let x = x0; x <= x0 + w; x += 14) {
+        const yy = y + dy + Math.sin(x * 0.021 + i * 1.3) * (1.2 + i * 0.5);
+        if (x === x0) ctx.moveTo(x, yy);
+        else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
     }
   }
-  // Pasture and the tree line past the fence.
-  ctx.fillStyle = '#9cc76a';
-  ctx.fillRect(x0, -far - 8, w, far + 8);
-  const first = Math.floor(st.left / 46) - 1;
-  const last = Math.ceil(st.right / 46) + 1;
-  for (let i = first; i <= last; i++) {
-    const r = 17 + hash2(i, 2, 4) * 13;
-    ctx.beginPath();
-    ctx.arc(i * 46 + hash2(i, 1, 4) * 24, -far - r * 0.55, r, 0, Math.PI * 2);
-    ctx.fillStyle = i % 2 ? '#4f8a3a' : '#5f9a42';
-    ctx.fill();
-  }
-  // Sand, lighter where it has been raked.
-  ctx.fillStyle = C.sand;
-  ctx.fillRect(x0, -30, w, 30 - st.bottom + 8);
-  ctx.fillStyle = C.sandLight;
-  ctx.fillRect(x0, -30, w, 10);
   // The arena's board fence, weathered grey so a white ball shows up against it.
+  ctx.fillStyle = 'rgba(44,34,58,0.2)';
+  ctx.fillRect(x0, -29, w, 5);
   const post0 = Math.floor(st.left / 68) - 1;
   const post1 = Math.ceil(st.right / 68) + 1;
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = C.ink;
   for (const ry of [58, 44]) {
-    ctx.beginPath();
-    ctx.rect(x0, -ry - 3, w, 6);
-    ctx.fillStyle = '#bfb29c';
-    ctx.fill();
-    ctx.stroke();
+    paintBoards(ctx, x0, -ry - 3.4, w, 6.8, '#b9ab95', { size: 6.8, length: 136, seed: ry, vary: 0.5 });
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = C.ink;
+    ctx.strokeRect(x0, -ry - 3.4, w, 6.8);
   }
   for (let i = post0; i <= post1; i++) {
+    const px = i * 68 + 20;
+    ctx.fillStyle = 'rgba(44,34,58,0.24)';
     ctx.beginPath();
-    ctx.rect(i * 68 + 20, -66, 7, 40);
-    ctx.fillStyle = '#bfb29c';
+    ctx.moveTo(px + 7, -26);
+    ctx.lineTo(px, -26);
+    ctx.lineTo(px + 12, -17);
+    ctx.lineTo(px + 20, -17);
     ctx.fill();
-    ctx.stroke();
+    const g = ctx.createLinearGradient(px, 0, px + 7.5, 0);
+    g.addColorStop(0, '#e2d6bf');
+    g.addColorStop(0.5, '#b5a68f');
+    g.addColorStop(1, '#857768');
+    ctx.fillStyle = g;
+    ctx.fillRect(px, -67, 7.5, 42);
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(px, -67, 7.5, 42);
   }
+  ctx.save();
+  ctx.translate(x0, 0);
+  paintVerge(ctx, w, -26, 9, 'summer', 31, 0.35);
+  ctx.restore();
   // The barrels from the pattern, stood back out of the way.
   for (const bx of barrels) {
     ctx.beginPath();
-    ctx.ellipse(bx + 3, -25, 14, 4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = C.shadow;
+    ctx.ellipse(bx + 8, -25, 20, 4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(44,34,58,0.26)';
     ctx.fill();
+    const g = ctx.createLinearGradient(bx - 12, 0, bx + 12, 0);
+    g.addColorStop(0, '#d64a40');
+    g.addColorStop(0.28, '#f0796c');
+    g.addColorStop(1, '#8f2a28');
     ctx.beginPath();
     ctx.roundRect(bx - 12, -52, 24, 27, 4);
-    ctx.fillStyle = '#d9534a';
+    ctx.fillStyle = g;
     ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = C.ink;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.fillRect(bx - 12, -45, 24, 3);
     ctx.fillRect(bx - 12, -35, 24, 3);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = C.ink;
+    ctx.beginPath();
+    ctx.roundRect(bx - 12, -52, 24, 27, 4);
+    ctx.stroke();
     ctx.beginPath();
     ctx.ellipse(bx, -52, 12, 4, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#e8766e';
     ctx.fill();
     ctx.stroke();
   }
-  // Hoof prints and rake marks in the sand in front.
-  ctx.fillStyle = 'rgba(160,125,70,0.28)';
-  const m0 = Math.floor(st.left / 37) - 1;
-  const m1 = Math.ceil(st.right / 37) + 1;
+  // Hoof prints in the sand in front, each with a lit rim.
+  const m0 = Math.floor(st.left / 74) - 1;
+  const m1 = Math.ceil(st.right / 74) + 1;
   for (let i = m0; i <= m1; i++) {
-    for (let j = 0; j < 4; j++) {
-      const y = 8 + j * 34 + hash2(i, j, 21) * 20;
-      if (-y < st.bottom) continue;
+    for (let j = 0; j < 5; j++) {
+      const y = 18 + j * 40 + hash2(i, j, 21) * 26;
+      if (y > deep) continue;
+      const x = i * 74 + hash2(i, j, 22) * 60;
+      const r = 2.6 + j * 0.7;
+      ctx.lineWidth = r * 0.55;
+      ctx.strokeStyle = 'rgba(255,248,222,0.5)';
       ctx.beginPath();
-      ctx.ellipse(i * 37 + hash2(i, j, 22) * 30, y, 5 + hash2(i, j, 23) * 5, 1.6, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(x + 0.8, y + 0.9, r * 1.2, r * 0.6, 0.2, 0.7, 5.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(128,88,46,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * 1.2, r * 0.6, 0.2, 0.7, 5.5);
+      ctx.stroke();
     }
   }
 }

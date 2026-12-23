@@ -2,10 +2,8 @@ import { FAMILY } from '../../content/cast';
 import { hash2, lerp } from '../../core/math';
 import { drawDog } from '../../render/animals';
 import { C } from '../../render/palette';
-import type { BuildingSprites, TreeSprites } from '../../render/sprites';
-import type { TerrainTiles } from '../../render/terrain';
 import { drawMower, type MowerPaint } from '../../render/vehicles';
-import { WorldView } from '../../render/worldView';
+import { WorldView, type SharedCaches } from '../../render/worldView';
 import { CELL, type MowEvent, type MowGame } from './mower';
 
 type Ctx = CanvasRenderingContext2D;
@@ -25,7 +23,7 @@ export class MowView extends WorldView {
   constructor(
     canvas: HTMLCanvasElement,
     private readonly game: MowGame,
-    shared?: { tiles: TerrainTiles; trees: TreeSprites; buildings: BuildingSprites },
+    shared?: SharedCaches,
   ) {
     super(canvas, game.shared.map, shared);
     this.zoomScale = 0.86;

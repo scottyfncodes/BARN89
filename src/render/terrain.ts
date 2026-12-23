@@ -3,6 +3,7 @@ import type { AreaDef, Pt, RanchMap, RoadDef } from '../world/mapTypes';
 import { areaOutline, noise2, ribbon, roadSamples, type RoadSample } from '../world/organic';
 import { treeSolidRadius } from '../world/solids';
 import type { SeasonName } from '../content/seasons';
+import { grain, type Grain } from './paint';
 import { C } from './palette';
 
 type Ctx = CanvasRenderingContext2D;
@@ -44,9 +45,9 @@ export const GROUND: Record<SeasonName, GroundPal> = {
   summer: SUMMER,
   spring: {
     ...SUMMER,
-    grass: '#8ccb55',
+    grass: '#8bc353',
     light: '#b0de72',
-    lawn: '#96d05c',
+    lawn: '#96c95c',
     meadow: '#9dd060',
     blotchLight: 'rgba(186,228,112,0.38)',
     flowers: 0.07,
@@ -382,9 +383,15 @@ export function drawGround(
     }
   }
 
-  // Areas (woods floor, lawns, meadow, sand, dirt, garden).
+  // Grass of other kinds (woods floor, lawns, meadow); bare ground goes on after the nap.
   map.areas.forEach((a, i) => {
-    if (a.kind !== 'water' && a.kind !== 'asphalt' && hit(areaBox[i], x0, y0, size)) drawArea(ctx, a, shapes.areas[i], x0, y0, size);
+    if ((a.kind === 'woods' || a.kind === 'lawn' || a.kind === 'meadow') && hit(areaBox[i], x0, y0, size)) drawArea(ctx, a, shapes.areas[i], x0, y0, size);
+  });
+
+  // The nap of the grass over all of it, areas and all.
+  stampGrain(ctx, 'grass', season === 'winter' ? '#f3edcf' : season === 'autumn' ? '#f4eaa6' : '#ecf6a8', season === 'winter' ? '#6e6640' : season === 'autumn' ? '#6b7030' : '#33672c', 0.9, x0, y0, size);
+  map.areas.forEach((a, i) => {
+    if ((a.kind === 'sand' || a.kind === 'dirt' || a.kind === 'clay' || a.kind === 'garden') && hit(areaBox[i], x0, y0, size)) drawArea(ctx, a, shapes.areas[i], x0, y0, size);
   });
 
   // The creek bed, then the pool over it (it runs into and out of the fishing hole), then roads and paths.
@@ -398,30 +405,53 @@ export function drawGround(
 
   drawGrass(ctx, map, roads.map((q) => q.s), x0, y0, size);
 
-  // Static shadows for trees and buildings (light from the upper left).
+  // Where things meet the ground it stays dark whatever the sun is doing (the sun's own shadows are laid on live).
   for (const t of map.trees) {
-    if (t.x + t.r * 2 < x0 || t.x - t.r * 2 > x0 + size || t.y + t.r < y0 || t.y - t.r * 2 > y0 + size) continue;
-    ctx.beginPath();
-    ctx.ellipse(t.x + t.r * 0.35, t.y + 2, t.r * 0.95, t.r * 0.45, 0, 0, Math.PI * 2);
-    ctx.fillStyle = C.shadow;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(t.x, t.y, treeSolidRadius(t) * 0.9, treeSolidRadius(t) * 0.45, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(40,30,15,0.18)';
-    ctx.fill();
+    if (t.x + t.r < x0 || t.x - t.r > x0 + size || t.y + t.r < y0 || t.y - t.r > y0 + size) continue;
+    pool(ctx, t.x, t.y, t.r * 0.95, t.r * 0.42, 0.2);
+    pool(ctx, t.x, t.y + 1, treeSolidRadius(t) * 1.7, treeSolidRadius(t) * 0.75, 0.34);
+    // Grass the mower can't reach, round the foot of the trunk.
+    if (t.variant === 'bush' || !isGrassy(map, t.x, t.y + 6)) continue;
+    const n = Math.round(t.r / 7);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + hash2(i, t.seed, 44);
+      const d = treeSolidRadius(t) * (0.9 + hash2(i, t.seed, 45) * 0.5);
+      tuft(ctx, t.x + Math.cos(a) * d, t.y + 3 + Math.sin(a) * d * 0.45, 0.8 + hash2(i, t.seed, 46) * 0.6, 5, i % 3 ? pal.dark : pal.light);
+    }
   }
   for (const b of map.buildings) {
-    if (b.x + b.w + 60 < x0 || b.x > x0 + size || b.y + b.h + 30 < y0 || b.y - b.wall > y0 + size) continue;
-    ctx.fillStyle = C.shadow;
-    ctx.beginPath();
-    ctx.moveTo(b.x + b.w, b.y - b.wall * 0.5);
-    ctx.lineTo(b.x + b.w + 34, b.y - b.wall * 0.2);
-    ctx.lineTo(b.x + b.w + 34, b.y + b.h + 12);
-    ctx.lineTo(b.x + 10, b.y + b.h + 12);
-    ctx.lineTo(b.x, b.y + b.h);
-    ctx.closePath();
-    ctx.fill();
+    if (b.x + b.w + 40 < x0 || b.x - 40 > x0 + size || b.y + b.h + 40 < y0 || b.y - b.wall > y0 + size) continue;
+    for (const [reach, a] of [[14, 0.07], [9, 0.09], [5, 0.13], [2.5, 0.2]] as const) {
+      ctx.fillStyle = `rgba(34,28,44,${a})`;
+      ctx.beginPath();
+      ctx.roundRect(b.x - reach, b.y, b.w + reach * 2, b.h + reach * 0.9, reach);
+      ctx.fill();
+    }
   }
+}
+
+/** A soft pool of shade on the ground. */
+function pool(ctx: Ctx, x: number, y: number, rx: number, ry: number, a: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  g.addColorStop(0, `rgba(34,30,44,${a})`);
+  g.addColorStop(0.55, `rgba(34,30,44,${a * 0.55})`);
+  g.addColorStop(1, 'rgba(34,30,44,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+  ctx.restore();
+}
+
+/** Lay a tile of brush marks over whatever is under it, lined up with the world so tiles join. */
+function stampGrain(ctx: Ctx, kind: Grain, light: string, dark: string, alpha: number, x0: number, y0: number, size: number, over?: Path2D): void {
+  const { c, size: S } = grain(kind, light, dark, 1.5);
+  ctx.save();
+  if (over) ctx.clip(over);
+  ctx.globalAlpha = alpha;
+  for (let gy = Math.floor(y0 / S); gy * S < y0 + size; gy++) for (let gx = Math.floor(x0 / S); gx * S < x0 + size; gx++) ctx.drawImage(c, gx * S, gy * S, S, S);
+  ctx.restore();
 }
 
 /** One clump: a few blades fanned from a root, `n` of them, `k` times the usual height. */
@@ -499,6 +529,26 @@ function drawGrass(ctx: Ctx, map: RanchMap, roads: RoadShape[], x0: number, y0: 
       }
     });
   }
+}
+
+/** A spot for long grass to stand: rough grass, clear of paths, mown lawn, buildings and anything set down there. */
+export function openGrass(map: RanchMap, x: number, y: number): boolean {
+  if (!isGrassy(map, x, y)) return false;
+  for (const a of map.areas) {
+    if (a.kind !== 'lawn') continue;
+    const b = areaBounds(a);
+    if (x > b.minX && x < b.maxX && y > b.minY && y < b.maxY) return false;
+  }
+  for (const r of map.roads) {
+    for (let i = 0; i < r.points.length - 1 + (r.loop ? 1 : 0); i++) {
+      const [ax, ay] = r.points[i];
+      const [bx, by] = r.points[(i + 1) % r.points.length];
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+      // The drawn road curves between its points, so leave it some room.
+      if (Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y) < r.width / 2 + 30) return false;
+    }
+  }
+  return !map.props.some((p) => Math.abs(p.x - x) < (p.w ?? 40) * 0.6 + 24 && Math.abs(p.y - y) < 40) && !map.buildings.some((b) => x > b.x - 24 && x < b.x + b.w + 24 && y > b.y - b.wall && y < b.y + b.h + 30) && !map.pens.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + 24);
 }
 
 function isGrassy(map: RanchMap, x: number, y: number): boolean {
@@ -596,7 +646,22 @@ function drawRoads(ctx: Ctx, roads: { r: RoadDef; s: RoadShape }[], x0: number, 
   each((s, look) => fill(s.layers[2], look.edge));
   each((s, look) => fill(s.layers[3], look.base));
   each((s, look) => fill(s.layers[4], look.crown));
-  each((s) => s.tracks && fill(s.tracks, 'rgba(166,126,72,0.34)'));
+  each((s) => s.tracks && fill(s.tracks, 'rgba(150,108,62,0.36)'));
+  // A path sits a little below the grass: shade along its sunward bank, light catching the far one.
+  each((s) => {
+    ctx.save();
+    ctx.clip(s.layers[3]);
+    ctx.translate(1.6, 2.6);
+    ctx.strokeStyle = 'rgba(96,62,36,0.3)';
+    ctx.lineWidth = 6;
+    ctx.stroke(s.layers[3]);
+    ctx.translate(-4.4, -5.4);
+    ctx.strokeStyle = 'rgba(255,246,214,0.28)';
+    ctx.lineWidth = 3;
+    ctx.stroke(s.layers[3]);
+    ctx.restore();
+  });
+  each((s) => stampGrain(ctx, 'earth', '#fff6dc', '#8a6238', 0.9, x0, y0, size, s.layers[2]));
   // Loose stones, a few at a time, and on the drives a little grass down the middle.
   each((s, _look, r) => {
     const seed = Math.round(r.points[0][0] + r.points[0][1]);
@@ -669,8 +734,16 @@ function drawPond(ctx: Ctx, a: AreaDef, edge: Path2D[], season: SeasonName): voi
   ctx.fillStyle = '#93c9cd';
   ctx.fill(water);
   ctx.clip(water);
-  ctx.fillStyle = 'rgba(58,142,186,0.17)';
-  for (let d = 4; d <= 52; d += 5) ctx.fill(outlinePath(areaOutline(a, -d, d * 0.28, 1700)));
+  ctx.fillStyle = 'rgba(38,122,164,0.075)';
+  for (let d = 3; d <= 56; d += 2) ctx.fill(outlinePath(areaOutline(a, -d, d * 0.28, 1700)));
+  // Open sky lying on the near water, the trees' dark on the far side.
+  const sky = ctx.createLinearGradient(s.x - s.rx * 0.5, s.y - s.ry, s.x + s.rx * 0.4, s.y + s.ry);
+  sky.addColorStop(0, 'rgba(24,72,84,0.4)');
+  sky.addColorStop(0.42, 'rgba(24,72,84,0)');
+  sky.addColorStop(0.6, 'rgba(214,240,246,0)');
+  sky.addColorStop(1, 'rgba(214,240,246,0.42)');
+  ctx.fillStyle = sky;
+  ctx.fillRect(s.x - s.rx * 1.3, s.y - s.ry * 1.3, s.rx * 2.6, s.ry * 2.6);
   // A few quiet ripples where the light catches.
   ctx.lineCap = 'round';
   for (let i = 0; i < 7; i++) {
@@ -798,6 +871,9 @@ function drawArea(ctx: Ctx, a: AreaDef, edge: Path2D[], x0: number, y0: number, 
   ctx.globalAlpha = 1;
   ctx.clip(edge[Math.ceil(edge.length / 2)]);
 
+  if (a.kind === 'sand') stampGrain(ctx, 'sand', '#fffbe8', '#a9834a', 0.9, x0, y0, size);
+  else if (a.kind === 'dirt') stampGrain(ctx, 'earth', '#fbe6b8', '#7d5530', 0.85, x0, y0, size);
+  else if (a.kind === 'clay') stampGrain(ctx, 'earth', '#f4b487', '#7c3517', 0.9, x0, y0, size);
   if (a.kind === 'sand' && s.type === 'rect' && s.w > 300) {
     // Raked arena: soft border, rake arcs, hoof... well, paw prints.
     ctx.strokeStyle = 'rgba(207,174,111,0.45)';

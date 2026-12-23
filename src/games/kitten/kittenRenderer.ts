@@ -5,9 +5,7 @@ import { drawEmote, drawKittenFigure, drawRider, kittenLook, star } from '../../
 import { C } from '../../render/palette';
 import { drawPerson } from '../../render/people';
 import { drawFishTreat, drawHorseshoe, drawTreatBag } from '../../render/sprites';
-import type { TerrainTiles } from '../../render/terrain';
-import type { BuildingSprites, TreeSprites } from '../../render/sprites';
-import { WorldView, type Box } from '../../render/worldView';
+import { WorldView, type Box, type SharedCaches } from '../../render/worldView';
 import type { Game } from './game';
 import { WHISTLE_RADIUS } from './game';
 import type { GameEvent, Kitten } from './types';
@@ -29,7 +27,7 @@ export class Renderer extends WorldView {
   constructor(
     canvas: HTMLCanvasElement,
     private readonly game: Game,
-    shared?: { tiles: TerrainTiles; trees: TreeSprites; buildings: BuildingSprites },
+    shared?: SharedCaches,
   ) {
     super(canvas, game.map, shared);
     this.snap();

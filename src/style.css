@@ -1,3 +1,12 @@
+/* Rokkitt (SIL Open Font License, see assets/fonts): a wood-type slab, for signs, titles and big buttons. */
+@font-face {
+  font-family: 'Rokkitt';
+  src: url('./assets/fonts/rokkitt-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  /* Its letters run small beside the interface face. */
+  size-adjust: 109%;
+}
 :root {
   --ink: #3b2a20;
   --paper: #fff8e9;
@@ -12,7 +21,7 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --display: 'Rockwell Extra Bold', Rockwell, 'American Typewriter', Clarendon, 'Roboto Slab', Georgia, serif;
+  --display: 'Rokkitt', Rockwell, Clarendon, Georgia, serif;
   --ui: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -465,41 +474,35 @@ button {
   line-height: 1.35;
   text-wrap: balance;
 }
-#hero {
-  width: 100%;
-  max-width: min(300px, 32vh);
-  height: auto;
-  aspect-ratio: 360 / 220;
-  margin: -6px auto -10px;
-  display: block;
-}
 .logo {
-  margin: 2px 0 0;
+  margin: 0;
   font-family: var(--display);
-  line-height: 0.9;
+  font-weight: 900;
+  line-height: 0.86;
   font-size: 64px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   display: flex;
   justify-content: center;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
 }
+/* Cut out of barn tin: a red face, a dark edge, and the thickness of the letter below it. */
 .logo span {
-  -webkit-text-stroke: 2px var(--ink);
   paint-order: stroke fill;
-  text-shadow: 0 5px 0 rgba(59, 42, 32, 0.35);
 }
 .logo-barn {
-  color: var(--red);
+  color: #cf4437;
+  -webkit-text-stroke: 0.1em #fff8e9;
+  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0.05em 0 #6e2018) drop-shadow(0 0.05em 0.02em rgba(59, 42, 32, 0.4));
 }
 .logo-num {
   color: #fff8e9;
-  background: var(--red);
-  border: 3px solid var(--ink);
-  border-radius: 14px;
-  padding: 2px 10px 6px;
-  -webkit-text-stroke: 1.5px var(--ink) !important;
-  box-shadow: 0 5px 0 rgba(59, 42, 32, 0.35);
+  background: #cf4437;
+  border: 0.045em solid #fff8e9;
+  border-radius: 0.14em;
+  padding: 0.1em 0.12em 0;
+  font-size: 0.86em;
+  box-shadow: 0 0 0 0.03em var(--ink), 0 0.075em 0 0.03em #6e2018, 0 0.14em 0.1em rgba(59, 42, 32, 0.4);
 }
 .tagline {
   margin: 10px 0 14px;
@@ -510,13 +513,18 @@ button {
   display: block;
   width: 100%;
   min-height: 56px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: linear-gradient(var(--red-lit), #b8382c);
   color: #fff8e9;
   font-family: var(--display);
-  font-size: 22px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.005em;
   border: 3px solid var(--ink);
-  box-shadow: 0 5px 0 #6e2018;
+  /* Lined inside the edge like the name board on the barn. */
+  outline: 1.5px solid rgba(255, 248, 233, 0.62);
+  outline-offset: -8px;
+  box-shadow: 0 5px 0 #6e2018, 0 9px 14px rgba(40, 24, 12, 0.24);
   margin: 6px 0 8px;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
 }
@@ -730,10 +738,6 @@ button {
 
 /* ---------- Landscape phones ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
-  #hero {
-    max-width: min(320px, 70vh);
-    margin: 0 auto;
-  }
   .tagline {
     margin: 6px 0 8px;
     font-size: 14px;
@@ -744,20 +748,6 @@ button {
   }
   .howto {
     font-size: 13px;
-  }
-  .title-panel {
-    width: min(100%, 680px);
-    display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    column-gap: 18px;
-    align-items: center;
-  }
-  .title-panel #hero {
-    grid-column: 1;
-    grid-row: 1 / span 5;
-  }
-  .title-panel > :not(#hero) {
-    grid-column: 2;
   }
   .logo {
     font-size: 44px;
@@ -941,6 +931,7 @@ button {
   opacity: 0.8;
 }
 .go-btn {
+  font-weight: 800;
   flex: 0 0 auto;
   min-height: 48px;
   min-width: 84px;
@@ -1115,38 +1106,111 @@ body[data-scene='treehouse'] #hud {
   font-size: 13px;
 }
 
-/* Title */
+/* Title: the place itself, edge to edge. Lettering in the sky, buttons down in the grass. */
 .title-screen {
-  background: radial-gradient(ellipse at center, rgba(40, 30, 10, 0.1), rgba(40, 30, 10, 0.45));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  background: #86c051;
 }
 #hero {
-  max-width: min(320px, 31vh);
-  aspect-ratio: 360 / 230;
-  margin: 0 auto 10px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-/* Room to breathe on a phone: a logo that fits the card, and space between each piece. */
-.title-panel {
-  padding: 22px 22px 16px;
+.title-head,
+.title-controls {
+  position: relative;
 }
-.title-panel .logo {
-  font-size: clamp(40px, 12vw, 58px);
-  gap: 10px;
-  margin: 4px 0 0;
+.title-head {
+  text-align: center;
+  padding: calc(var(--sat) + clamp(18px, 5.4vh, 64px)) 16px 0;
 }
-.title-panel .logo-num {
-  padding: 0 8px 4px;
-  border-radius: 12px;
-  font-size: 0.9em;
+.title-head .logo {
+  font-size: clamp(58px, min(21.4vw, 12vh), 122px);
+  gap: 0.12em;
+  margin: 0;
 }
-.title-panel .tagline {
-  margin: 16px 0 18px;
-  font-size: 15px;
+.title-head .tagline {
+  display: inline-block;
+  margin: clamp(12px, 2vh, 20px) 0 0;
+  padding: 6px 15px 5px;
+  font-family: var(--display);
+  font-size: clamp(13px, min(4vw, 2.2vh), 19px);
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.2;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  box-shadow: 0 3px 0 rgba(59, 42, 32, 0.35);
 }
-.title-panel .who-btn {
-  margin-top: 6px;
+.title-controls {
+  width: min(100%, 420px);
+  padding: 0 calc(var(--sar) + 20px) calc(var(--sab) + 10px) calc(var(--sal) + 20px);
 }
-.title-panel .title-row {
+.title-controls .big-btn {
+  margin: 0 0 14px;
+}
+.title-controls .title-row {
   margin-top: 8px;
+  color: #fff8e9;
+}
+.title-controls .link-btn {
+  color: #fff8e9;
+  text-shadow: 0 1px 2px rgba(24, 30, 20, 0.8);
+}
+.title-controls .link-btn:active {
+  background: rgba(255, 248, 233, 0.16);
+}
+.title-controls .best {
+  opacity: 1;
+  text-shadow: 0 1px 2px rgba(24, 30, 20, 0.8);
+}
+.title-controls .note {
+  color: #fff8e9;
+  text-shadow: 0 1px 2px rgba(24, 30, 20, 0.8);
+}
+@media (hover: hover) {
+  .title-controls .link-btn:hover {
+    color: #ffffff;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .title-screen {
+    display: grid;
+    grid-template-columns: 1fr minmax(290px, 40%);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  .title-head {
+    grid-column: 2;
+    padding: calc(var(--sat) + 14px) calc(var(--sar) + 18px) 0 8px;
+  }
+  .title-head .logo {
+    font-size: clamp(48px, 17.5vh, 76px);
+  }
+  .title-head .tagline {
+    margin-top: 10px;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  .title-controls {
+    grid-column: 2;
+    align-self: end;
+    width: 100%;
+    padding: 10px calc(var(--sar) + 18px) calc(var(--sab) + 6px) 8px;
+  }
+  .title-controls .big-btn {
+    margin-bottom: 10px;
+  }
+  .title-controls .title-row {
+    margin-top: 4px;
+  }
 }
 .who-btn {
   display: flex;
@@ -1616,19 +1680,6 @@ body[data-scene='treehouse'] #hud {
   }
 }
 
-@media (orientation: landscape) and (max-height: 500px) {
-  .title-panel #hero {
-    max-width: min(340px, 72vh);
-    width: 100%;
-  }
-  .title-panel .logo {
-    font-size: 44px;
-  }
-  .title-panel .tagline {
-    margin: 8px 0 10px;
-    font-size: 14px;
-  }
-}
 /* Woodpile: the bottom of the screen is the chopping block, so coaching goes up top. */
 body[data-scene='woodpile'] #hint {
   bottom: auto;

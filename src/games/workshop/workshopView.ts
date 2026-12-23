@@ -4,7 +4,7 @@ import { star } from '../../render/characters';
 import { shade } from '../../render/furniture';
 import { C } from '../../render/palette';
 import { drawPerson } from '../../render/people';
-import { wallStar } from '../../render/sprites';
+import { wallStar } from '../../render/buildings';
 import { CELL, PAINT_R, SAND_R, STAR_R, type Workshop, type WorkshopEvent } from './workshop';
 
 type Ctx = CanvasRenderingContext2D;

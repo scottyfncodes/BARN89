@@ -5,12 +5,12 @@ export const C = {
   shadow: 'rgba(48,40,20,0.24)',
   shadowDeep: 'rgba(36,30,16,0.34)',
 
-  grass: '#86c051',
-  grassLight: '#a3d264',
+  grass: '#85b84e',
+  grassLight: '#a9cc62',
   grassDark: '#5f9a3a',
   grassDeep: '#4a8030',
-  lawn: '#92c95a',
-  meadow: '#97c75a',
+  lawn: '#93c25a',
+  meadow: '#a0bf58',
   woods: '#5b8f3c',
   woodsFloor: '#4f7f35',
 

@@ -1,6 +1,7 @@
 import { FAMILY, type FamilyId, type HatKind } from '../../content/cast';
 import { clamp, hash2, lerp } from '../../core/math';
 import { C } from '../../render/palette';
+import { Backdrop, paintClouds, paintHills, paintSky, paintTreeLine, paintVerge, skyFor, stamp } from '../../render/scenery';
 import { drawPerson } from '../../render/people';
 import { drawBluebird } from '../../render/wildlife';
 import { Calls, fromLocal, SideStage, type Ctx } from '../sports/draw';
@@ -34,6 +35,7 @@ export class FishingView {
   hat: HatKind | undefined;
   /** The turtle has been splashed off its log (the scene says something, once). */
   turtleStartled = false;
+  private readonly far = new Backdrop();
   private ctx: Ctx;
   private stage: SideStage;
   private calls = new Calls();
@@ -170,7 +172,7 @@ export class FishingView {
     const top = yOf(0);
     const clock = this.clock;
 
-    this.backdrop(ctx, x0, x1);
+    this.far.draw(ctx, (c) => this.backdrop(c, x0, x1));
 
     // Water, lighter at the top.
     const water = ctx.createLinearGradient(0, top, 0, yOf(DEEP));
@@ -288,58 +290,25 @@ export class FishingView {
   private backdrop(ctx: Ctx, x0: number, x1: number): void {
     const st = this.stage;
     const w = x1 - x0;
-    const sky = ctx.createLinearGradient(0, -st.top, 0, -LAND);
-    sky.addColorStop(0, '#8fcbe8');
-    sky.addColorStop(1, '#e9f1d4');
-    ctx.fillStyle = sky;
-    ctx.fillRect(x0, -st.top - 4, w, st.top - LAND + 8);
-    ctx.fillStyle = 'rgba(255,250,240,0.85)';
-    for (let i = 0; i < 3; i++) {
-      const cx = st.left + ((i + 0.5) / 3) * w + (hash2(i, 3, 9) - 0.5) * 70;
-      const cy = -(LAND + 150 + hash2(i, 5, 9) * Math.max(30, st.top - LAND - 190));
-      for (const [dx, dy, r] of [[-16, 2, 11], [0, -3, 15], [17, 3, 10]] as const) {
-        ctx.beginPath();
-        ctx.ellipse(cx + dx, cy + dy, r * 1.5, r * 0.8, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // The creek woods on the far side: oaks and a few pines, two rows deep.
-    const first = Math.floor(st.left / 34) - 1;
-    const last = Math.ceil(st.right / 34) + 1;
-    for (const row of [0, 1]) {
-      for (let i = first; i <= last; i++) {
-        const cx = i * 34 + hash2(i, row, 7) * 20 + row * 17;
-        const base = -LAND - 4 + row * 3;
-        if (hash2(i, row + 3, 7) < 0.28) {
-          const h = 70 + hash2(i, row, 11) * 34 - row * 16;
-          ctx.beginPath();
-          ctx.moveTo(cx, base - h);
-          ctx.lineTo(cx + 17, base);
-          ctx.lineTo(cx - 17, base);
-          ctx.closePath();
-          ctx.fillStyle = row ? '#3f7a45' : '#356a3d';
-          ctx.fill();
-        } else {
-          const r = 24 + hash2(i, row, 4) * 14 - row * 4;
-          ctx.beginPath();
-          ctx.arc(cx, base - r * 0.9, r, 0, Math.PI * 2);
-          ctx.fillStyle = row ? (i % 2 ? '#5f9a42' : '#69a54a') : i % 2 ? '#4a8236' : '#54903c';
-          ctx.fill();
-        }
-      }
-    }
-    // The far bank: a strip of grass and reeds at the water's edge.
-    ctx.fillStyle = '#7fb24f';
+    // The creek woods on the far side: oaks and cedars, three rows deep, darker as they come nearer.
+    const sky = skyFor();
+    ctx.save();
+    ctx.translate(x0, -st.top - 4);
+    const horizon = st.top + 4 - LAND;
+    paintSky(ctx, w, horizon, sky, { x: w * 0.78, y: horizon * 0.22 });
+    paintClouds(ctx, 0, horizon * 0.12, w, horizon * 0.42, sky, 14);
+    paintHills(ctx, w, horizon, sky, 1.6);
+    paintTreeLine(ctx, w, horizon - 6, 34, 'summer', sky, 3, 0.52);
+    paintTreeLine(ctx, w, horizon, 40, 'summer', sky, 8, 0.24);
+    paintTreeLine(ctx, w, horizon + 3, 24, 'summer', sky, 15, 0.04);
+    ctx.restore();
+    // The far bank: shade under the trees, then grass and reeds at the water's edge.
+    ctx.fillStyle = '#5e8d3c';
     ctx.fillRect(x0, -LAND - 5, w, LAND - SURF + 5);
-    ctx.strokeStyle = '#4f7d32';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (let x = Math.floor(x0 / 9) * 9; x < x1; x += 9) {
-      const h = 5 + hash2(x, 1, 3) * 8;
-      ctx.moveTo(x, -SURF);
-      ctx.lineTo(x + (hash2(x, 2, 3) - 0.5) * 4, -SURF - h);
-    }
-    ctx.stroke();
+    ctx.save();
+    ctx.translate(x0, 0);
+    paintVerge(ctx, w, -SURF, 13, 'summer', 17, 0.8);
+    ctx.restore();
   }
 
   /** The bed's profile, bank to far bank, as canvas points. */
@@ -374,6 +343,15 @@ export class FishingView {
     ctx.fill();
     ctx.save();
     ctx.clip();
+    stamp(ctx, 'earth', x0, -LAND, Math.max(x1, pts[pts.length - 1].x) - x0, low + LAND, '#f0a878', '#4a2219', 300);
+    // Beds laid down by a good many floods.
+    for (let i = 0; i < 7; i++) {
+      ctx.strokeStyle = i % 2 ? 'rgba(74,32,26,0.2)' : 'rgba(255,196,146,0.2)';
+      ctx.lineWidth = 3 + (i % 3) * 2;
+      ctx.beginPath();
+      for (let x = x0; x <= x1 + 12; x += 12) ctx.lineTo(x, -LAND + 20 + i * 30 + Math.sin(x * 0.024 + i * 2) * 4);
+      ctx.stroke();
+    }
     // Stones in the red dirt.
     for (let i = 0; i < 26; i++) {
       const sx = x0 + hash2(i, 1, 21) * (x1 - x0);
@@ -611,7 +589,7 @@ export class FishingView {
       if (!(g.phase === 'bite' && g.suitor)) drawWorm(ctx, h.x, yOf(h.d), clock);
       drawBobber(ctx, h.x, top, sunk);
       if (g.phase === 'bite') {
-        ctx.font = '900 24px Rockwell, "Roboto Slab", Georgia, serif';
+        ctx.font = '900 24px "Rokkitt", Rockwell, Georgia, serif';
         ctx.textAlign = 'center';
         ctx.lineJoin = 'round';
         ctx.lineWidth = 5;

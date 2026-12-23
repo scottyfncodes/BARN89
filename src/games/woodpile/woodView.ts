@@ -1,7 +1,9 @@
 import { FAMILY, type HatKind } from '../../content/cast';
 import { clamp, hash2, lerp } from '../../core/math';
 import { star } from '../../render/characters';
+import { ribbedMetal } from '../../render/buildings';
 import { C } from '../../render/palette';
+import { Backdrop, paintBoards, paintClouds, paintField, paintHills, paintSky, paintTreeLine, paintVerge, skyFor } from '../../render/scenery';
 import { drawPerson } from '../../render/people';
 import { AXE_DOWN, landingFit, RACK_W, ROW_H, type Fit, type LogSpec, type WoodEvent, type WoodGame } from './woodpile';
 
@@ -39,6 +41,8 @@ const BLOCK_H = 30;
 
 /** Side-view woodpile scene by the woodshed. Purely visual; the game state lives in WoodGame. */
 export class WoodView {
+  private readonly day = new Backdrop();
+  private readonly dusk = new Backdrop();
   private ctx: Ctx;
   private vw = 1;
   private vh = 1;
@@ -171,7 +175,10 @@ export class WoodView {
       sy = Math.cos(g.clock * 77) * this.shake * 7;
     }
     ctx.setTransform(k, 0, 0, k, sx * k, sy * k);
+    // The far things keep still when the ground jumps.
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     this.drawBackdrop(ctx);
+    ctx.setTransform(k, 0, 0, k, sx * k, sy * k);
     this.drawRack(ctx);
     this.drawBlock(ctx);
     this.drawMeter(ctx);
@@ -186,94 +193,117 @@ export class WoodView {
     ctx.fillRect(0, 0, this.vw, this.vh);
   }
 
+  /** The yard by day, and the same yard at sundown fading in over it as daylight runs out. */
   private drawBackdrop(ctx: Ctx): void {
-    const L = this.L;
     const g = this.game;
-    // The sky warms toward sunset as daylight runs out.
     const dusk = clamp(g.elapsed / g.round.timeLimit, 0, 1);
-    const sky = ctx.createLinearGradient(0, 0, 0, L.far);
-    sky.addColorStop(0, mix('#8fcbe8', '#5a6aa8', dusk));
-    sky.addColorStop(1, mix('#fbe7b8', '#f2a36a', dusk));
-    ctx.fillStyle = sky;
-    ctx.fillRect(-20, -20, L.W + 40, L.H + 40);
-    // Sun sinking.
-    const sunY = lerp(L.far * 0.25, L.far - 10, dusk);
-    ctx.beginPath();
-    ctx.arc(L.W * 0.82, sunY, 26, 0, Math.PI * 2);
-    ctx.fillStyle = mix('#fff2b0', '#ffb36a', dusk);
-    ctx.fill();
-    // Far hills and tree line.
-    ctx.fillStyle = mix('#9cc76a', '#6d8a5c', dusk);
-    ctx.beginPath();
-    ctx.moveTo(-20, L.far);
-    for (let x = -20; x <= L.W + 20; x += 20) ctx.lineTo(x, L.far - 18 - Math.sin(x * 0.012) * 14 - Math.sin(x * 0.031) * 6);
-    ctx.lineTo(L.W + 20, L.far + 40);
-    ctx.lineTo(-20, L.far + 40);
-    ctx.fill();
-    for (let i = 0; i < 14; i++) {
-      const x = (i / 13) * (L.W + 60) - 30 + hash2(i, 1, 4) * 30;
-      const r = 16 + hash2(i, 2, 4) * 14;
-      ctx.beginPath();
-      ctx.arc(x, L.far - 6 - r * 0.6, r, 0, Math.PI * 2);
-      ctx.fillStyle = mix(i % 2 ? '#4f8a3a' : '#5f9a42', '#3d5a3a', dusk);
-      ctx.fill();
-    }
+    const key = `${this.L.far}|${this.shownRows()}`;
+    if (dusk < 1) this.day.draw(ctx, (c) => this.paintYard(c, false), key);
+    if (dusk > 0) this.dusk.draw(ctx, (c) => this.paintYard(c, true), key, dusk);
+  }
+
+  private paintYard(ctx: Ctx, dusk: boolean): void {
+    const L = this.L;
+    const W = L.W + 40;
+    const sky = skyFor(dusk ? { warm: 0.13, dark: 0.12 } : undefined);
+    ctx.save();
+    ctx.translate(-20, -20);
+    const far = L.far + 20;
+    paintSky(ctx, W, far, sky, { x: W * 0.8, y: far * (dusk ? 0.78 : 0.3) });
+    paintClouds(ctx, 0, far * 0.18, W, far * 0.42, sky, 21, 130);
+    paintHills(ctx, W, far, sky, 1.5);
+    paintTreeLine(ctx, W, far + 2, 17, 'summer', sky, 4, 0.5);
+    paintField(ctx, W, far, L.H + 50, 'summer');
+    paintTreeLine(ctx, W, far + 9, 31, 'summer', sky, 11, 0.18, [W * 0.03, W * 0.2]);
+    ctx.restore();
     // Barn 89 far away, for anyone who looks.
-    const bx = L.W * 0.12;
-    const by = L.far - 4;
-    ctx.fillStyle = mix('#b8382c', '#7a2a2a', dusk);
-    ctx.fillRect(bx - 18, by - 22, 36, 22);
-    ctx.fillStyle = mix('#8d9cab', '#5f6a7a', dusk);
+    const bx = L.W * 0.1;
+    const by = L.far + 6;
+    ribbedMetal(ctx, bx - 20, by - 22, 40, 22, dusk ? '#9c3a34' : '#b8382c', 3);
+    ctx.fillStyle = dusk ? '#7d7f96' : '#a3b0c0';
     ctx.beginPath();
-    ctx.moveTo(bx - 22, by - 21);
-    ctx.lineTo(bx - 14, by - 32);
-    ctx.lineTo(bx + 14, by - 32);
-    ctx.lineTo(bx + 22, by - 21);
+    ctx.moveTo(bx - 24, by - 21);
+    ctx.lineTo(bx - 16, by - 34);
+    ctx.lineTo(bx + 16, by - 34);
+    ctx.lineTo(bx + 24, by - 21);
     ctx.closePath();
     ctx.fill();
-    // Ground.
-    const ground = ctx.createLinearGradient(0, L.far, 0, L.H);
-    ground.addColorStop(0, mix('#8cc456', '#6b8f4a', dusk));
-    ground.addColorStop(1, mix('#79b047', '#55773d', dusk));
-    ctx.fillStyle = ground;
-    ctx.fillRect(-20, L.far, L.W + 40, L.H - L.far + 30);
+    ctx.fillStyle = '#fff8e8';
+    ctx.fillRect(bx - 24, by - 22, 48, 1.8);
+    ctx.fillStyle = dusk ? '#ffc466' : '#2e1d14';
+    ctx.fillRect(bx - 7, by - 13, 14, 13);
     // The white woodshed behind the rack.
     const shx = L.rackX - 30;
     const shw = RACK_W + 60;
     const shTop = L.rackY - this.shownRows() * ROW_H - 64;
-    ctx.fillStyle = mix('#f6f3ea', '#c9c3c8', dusk);
-    ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 2;
-    ctx.fillRect(shx, shTop, shw, L.rackY - shTop);
-    ctx.strokeRect(shx, shTop, shw, L.rackY - shTop);
-    ctx.strokeStyle = 'rgba(80,60,40,0.15)';
-    ctx.lineWidth = 1;
-    for (let y = shTop + 10; y < L.rackY; y += 10) {
-      ctx.beginPath();
-      ctx.moveTo(shx, y);
-      ctx.lineTo(shx + shw, y);
-      ctx.stroke();
-    }
-    ctx.fillStyle = mix('#e9ecef', '#a9adb8', dusk);
-    ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 2;
+    ctx.fillStyle = 'rgba(34,30,62,0.24)';
     ctx.beginPath();
-    ctx.moveTo(shx - 16, shTop + 4);
-    ctx.lineTo(shx + shw + 16, shTop + 4);
-    ctx.lineTo(shx + shw + 4, shTop - 22);
-    ctx.lineTo(shx - 4, shTop - 22);
-    ctx.closePath();
+    ctx.moveTo(shx, L.rackY);
+    ctx.lineTo(shx + shw, L.rackY);
+    ctx.lineTo(shx + shw + 34, L.rackY + 15);
+    ctx.lineTo(shx + 20, L.rackY + 15);
     ctx.fill();
-    ctx.stroke();
-    // Ground shadow strip under the rack.
-    ctx.fillStyle = 'rgba(40,30,15,0.18)';
-    ctx.fillRect(shx - 10, L.rackY, shw + 20, 8);
-    // Wood chips on the ground by the block.
-    for (let i = 0; i < 26; i++) {
-      const x = L.blockX + (hash2(i, 5, 1) - 0.5) * 160;
-      const y = L.blockY - 4 + hash2(i, 6, 1) * 16;
-      ctx.fillStyle = i % 3 ? '#e8c690' : '#d4a86a';
-      ctx.fillRect(x, y, 5, 2.2);
+    paintBoards(ctx, shx, shTop, shw, L.rackY - shTop, '#fbf8f0', { size: 11, length: 190, seed: 6, vary: 0.14 });
+    // Under the roof it is always in shade.
+    const eave = ctx.createLinearGradient(0, shTop, 0, L.rackY);
+    eave.addColorStop(0, 'rgba(50,40,72,0.3)');
+    eave.addColorStop(0.28, 'rgba(50,40,72,0.03)');
+    eave.addColorStop(1, 'rgba(50,40,72,0.09)');
+    ctx.fillStyle = eave;
+    ctx.fillRect(shx, shTop, shw, L.rackY - shTop);
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(shx, shTop, shw, L.rackY - shTop);
+    const roof = new Path2D();
+    roof.moveTo(shx - 16, shTop + 4);
+    roof.lineTo(shx + shw + 16, shTop + 4);
+    roof.lineTo(shx + shw + 4, shTop - 24);
+    roof.lineTo(shx - 4, shTop - 24);
+    roof.closePath();
+    ctx.save();
+    ctx.clip(roof);
+    ribbedMetal(ctx, shx - 16, shTop - 24, shw + 32, 28, dusk ? '#a9a3b4' : '#c3cbd6', 12);
+    const shine = ctx.createLinearGradient(0, shTop - 24, 0, shTop + 4);
+    shine.addColorStop(0, 'rgba(255,255,255,0.42)');
+    shine.addColorStop(1, 'rgba(60,60,90,0.24)');
+    ctx.fillStyle = shine;
+    ctx.fillRect(shx - 16, shTop - 24, shw + 32, 28);
+    ctx.restore();
+    ctx.stroke(roof);
+    // Bare dirt where the splitting is done, and the chips lying on it.
+    const dirt = ctx.createRadialGradient(0, 0, 0.2, 0, 0, 1);
+    dirt.addColorStop(0, 'rgba(196,152,98,0.95)');
+    dirt.addColorStop(0.6, 'rgba(196,152,98,0.7)');
+    dirt.addColorStop(1, 'rgba(196,152,98,0)');
+    ctx.save();
+    ctx.translate(L.blockX - 20, L.blockY + 2);
+    ctx.scale(150, 26);
+    ctx.fillStyle = dirt;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+    for (let i = 0; i < 40; i++) {
+      const x = L.blockX - 14 + (hash2(i, 5, 1) - 0.5) * 210;
+      const y = L.blockY - 8 + hash2(i, 6, 1) * 24;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((hash2(i, 7, 1) - 0.5) * 1.6);
+      ctx.fillStyle = 'rgba(40,28,34,0.3)';
+      ctx.fillRect(0.6, 1, 6, 2.2);
+      ctx.fillStyle = ['#f3d9a8', '#e2ba7c', '#c9965a'][i % 3];
+      ctx.fillRect(0, 0, 6, 2.2);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(-20, 0);
+    paintVerge(ctx, W, L.H + 12, 36, 'summer', 12, 0.7);
+    ctx.restore();
+    if (dusk) {
+      // Low sun raking across the yard.
+      const low = ctx.createLinearGradient(L.W, L.far, 0, L.H);
+      low.addColorStop(0, 'rgba(255,158,84,0.3)');
+      low.addColorStop(1, 'rgba(66,46,104,0.36)');
+      ctx.fillStyle = low;
+      ctx.fillRect(-20, L.far - 6, W, L.H - L.far + 40);
     }
   }
 
@@ -672,7 +702,7 @@ export class WoodView {
       if (b.text === '*') {
         star(ctx, b.x, b.y, b.size * (0.6 + f * 0.6), b.color);
       } else if (b.text) {
-        ctx.font = `900 ${b.size}px Rockwell, "Roboto Slab", Georgia, serif`;
+        ctx.font = `900 ${b.size}px "Rokkitt", Rockwell, Georgia, serif`;
         ctx.textAlign = 'center';
         ctx.lineWidth = 4;
         ctx.strokeStyle = C.ink;
@@ -691,12 +721,3 @@ export class WoodView {
 }
 
 const FIT_COLOR: Record<Fit, string> = { snug: '#3f9a3f', ok: '#c48e1c', gappy: '#d06a14', tumble: '#c8443a' };
-
-function mix(a: string, b: string, t: number): string {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  const r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
-  const g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t);
-  const bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
-  return `rgb(${r},${g},${bl})`;
-}

@@ -1224,7 +1224,7 @@ export class TreehouseScene implements GameScene {
 }
 
 const FONT = "ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif";
-const SLAB = "'Rockwell Extra Bold', Rockwell, 'Roboto Slab', Georgia, serif";
+const SLAB = "'Rokkitt', Rockwell, Georgia, serif";
 const DRAWN = ['It is mostly legs.', 'Signed, with a heart.', 'Very accurate, except the colours.', 'There is a cat in the corner for no reason.'];
 
 /** A creek treasure, sitting on the shelf at (x, y). */

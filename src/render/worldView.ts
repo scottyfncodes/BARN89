@@ -8,22 +8,11 @@ import { drawChicken, drawDonkey } from './animals';
 import { heartPath, star } from './characters';
 import { drawPiece } from './furniture';
 import { C } from './palette';
-import {
-  BuildingSprites,
-  drawBuilding,
-  drawPorchFlag,
-  drawProp,
-  drawPumpkin,
-  drawTree,
-  festoonBulbs,
-  propIsFlat,
-  FenceSprites,
-  splitFence,
-  treeCanopy,
-  TreeSprites,
-  type FencePiece,
-} from './sprites';
-import { GROUND, TerrainTiles, TILE } from './terrain';
+import { BuildingSprites, drawBuilding, fixtures, lightWindows } from './buildings';
+import { drawTree, GrassSprites, treeCanopy, TreeSprites, type GrassClump } from './foliage';
+import { drawPorchFlag, drawPumpkin, festoonBulbs, propIsFlat, FenceSprites, PropSprites, splitFence, type FencePiece } from './sprites';
+import { grassClumps, LightMap, setSun, ShadowSheet, sunFrom, type Casters, type Lamp } from './sunlight';
+import { GROUND, openGrass, TerrainTiles, TILE } from './terrain';
 import type { SeasonName } from '../content/seasons';
 
 type Ctx = CanvasRenderingContext2D;
@@ -56,7 +45,16 @@ export interface Particle {
   screen?: boolean;
 }
 
+/** Everything painted once for the map and stamped after that. */
+export interface SharedCaches {
+  tiles: TerrainTiles;
+  trees: TreeSprites;
+  buildings: BuildingSprites;
+  props: PropSprites;
+}
+
 type Static =
+  | { type: 'grass'; y: number; g: GrassClump; box: Box }
   | { type: 'tree'; y: number; t: TreeDef; box: Box }
   | { type: 'building'; y: number; b: BuildingDef; box: Box }
   | { type: 'prop'; y: number; p: PropDef; box: Box }
@@ -134,6 +132,14 @@ function glowSprite(rgb: string, size = 64): HTMLCanvasElement {
   return c;
 }
 
+const RGB = new Map<string, string>();
+/** A `#rrggbb` colour as the `r,g,b` the glow sprites go by. */
+function rgbOf(c: string): string {
+  let v = RGB.get(c);
+  if (!v) RGB.set(c, (v = `${parseInt(c.slice(1, 3), 16)},${parseInt(c.slice(3, 5), 16)},${parseInt(c.slice(5, 7), 16)}`));
+  return v;
+}
+
 /** The Christmas flurry, as a share of real snowfall: a flake here and there. */
 const HOLIDAY_FLURRY = 0.5;
 const HOLIDAY = ['#e2483c', '#3fae5a', '#f2c53d', '#3d7fd6', '#f28aa0'];
@@ -147,7 +153,13 @@ export class WorldView {
   readonly tiles: TerrainTiles;
   private trees: TreeSprites;
   private buildings: BuildingSprites;
+  private props: PropSprites;
   private fences = new FenceSprites(1);
+  private clumps = new GrassSprites(1);
+  private shadows = new ShadowSheet();
+  private lightMap = new LightMap();
+  private casters: Casters = { trees: [], buildings: [], props: [], fences: [] };
+  private lamps: Lamp[] = [];
   private statics: Static[] = [];
   protected particles: Particle[] = [];
   cam = { x: 0, y: 0, zoom: 1 };
@@ -178,40 +190,56 @@ export class WorldView {
   constructor(
     protected readonly canvas: HTMLCanvasElement,
     readonly map: RanchMap,
-    shared?: { tiles: TerrainTiles; trees: TreeSprites; buildings: BuildingSprites },
+    shared?: SharedCaches,
   ) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.tiles = shared?.tiles ?? new TerrainTiles(map);
     this.trees = shared?.trees ?? new TreeSprites(1);
     this.buildings = shared?.buildings ?? new BuildingSprites(1);
+    this.props = shared?.props ?? new PropSprites(1);
     this.buildStatics();
+    this.lamps = this.buildLamps();
     for (let i = 0; i < 34; i++) this.flakes.push({ x: Math.random(), y: Math.random(), s: 1 + Math.random() ** 2 * 1.1, v: 9 + Math.random() * 11 });
     for (let i = 0; i < 140; i++) this.drops.push({ x: Math.random(), y: Math.random(), l: 9 + Math.random() * 9, v: 0.9 + Math.random() * 0.5 });
   }
 
   /** Repaint the ground and the trees for the time of year. */
+  /** The lettering has loaded: paint what carries a name again. */
+  repaintSigns(): void {
+    this.buildings.clear();
+    this.props.clear();
+  }
+
   setSeason(s: SeasonName): void {
     this.season = s;
     this.tiles.setSeason(s);
     this.trees.setSeason(s);
+    this.clumps.setSeason(s);
   }
 
   /** Caches shared between views of the same map, so switching scenes doesn't re-bake terrain. */
-  get sharedCaches(): { tiles: TerrainTiles; trees: TreeSprites; buildings: BuildingSprites } {
-    return { tiles: this.tiles, trees: this.trees, buildings: this.buildings };
+  get sharedCaches(): SharedCaches {
+    return { tiles: this.tiles, trees: this.trees, buildings: this.buildings, props: this.props };
   }
 
   private buildStatics(): void {
     const m = this.map;
     for (const t of m.trees) {
       const c = treeCanopy(t);
-      this.statics.push({ type: 'tree', y: t.y, t, box: { x0: c.x, y0: c.y, x1: c.x + c.w, y1: t.y + 10 } });
+      const box = { x0: c.x, y0: c.y, x1: c.x + c.w, y1: t.y + 10 };
+      this.statics.push({ type: 'tree', y: t.y, t, box });
+      this.casters.trees.push({ t, ...box });
     }
     for (const b of m.buildings) {
       this.statics.push({ type: 'building', y: b.y + b.h, b, box: { x0: b.x - 30, y0: b.y - b.wall * 0.15 - 60, x1: b.x + b.w + 30, y1: b.y + b.h + 20 } });
     }
+    this.casters.buildings = m.buildings;
+    for (const g of grassClumps(m.width, m.height, (x, y) => openGrass(m, x, y))) {
+      this.statics.push({ type: 'grass', y: g.y, g, box: { x0: g.x - 18, y0: g.y - 26, x1: g.x + 18, y1: g.y + 4 } });
+    }
     for (const p of m.props) {
       if (propIsFlat(p)) continue;
+      this.casters.props.push(p);
       const w = p.kind === 'festoon' ? (p.w ?? 200) + 20 : (p.w ?? 40) + 40;
       const x0 = p.kind === 'festoon' ? p.x - 20 : p.x - w;
       this.statics.push({ type: 'prop', y: p.y + (p.kind === 'mouseHole' ? 2 : 0), p, box: { x0, y0: p.y - 90, x1: p.kind === 'festoon' ? p.x + w : p.x + w, y1: p.y + 20 } });
@@ -241,6 +269,7 @@ export class WorldView {
         });
       }
     }
+    this.casters.fences = pieces;
     for (const f of pieces) {
       this.statics.push({
         type: 'fence',
@@ -263,6 +292,8 @@ export class WorldView {
     this.trees.setScale(s);
     this.buildings.setScale(s);
     this.fences.setScale(s);
+    this.props.setScale(s);
+    this.clumps.setScale(s);
   }
 
   get viewW(): number {
@@ -487,6 +518,8 @@ export class WorldView {
     // A quiet frame paints one tile of the ring just off screen, so walking rarely waits on one.
     if (budget === 3) this.warm(cx, cy, 1);
 
+    this.drawGlints(ctx, v, clock);
+
     // Snow lying on the ground, or a morning frost: a white veil over the grass, thickest in the open.
     const W0 = this.decor.weather;
     const white = Math.max(W0?.cover ?? 0, this.frost * 0.3);
@@ -498,29 +531,42 @@ export class WorldView {
       for (const p of this.map.props) {
         if (!propIsFlat(p)) continue;
         if (p.x < v.x0 - 60 || p.x > v.x1 + 60 || p.y < v.y0 - 60 || p.y > v.y1 + 60) continue;
-        drawProp(ctx, p, clock);
+        this.props.draw(ctx, p, clock);
       }
     }
     spec.ground?.(ctx, v);
+
+    // The sun: shadows laid over everything on the ground, and the same sun for whoever is walking about on it.
+    const sun = sunFrom(this.decor.light, W0?.cloud ?? 0, white);
+    this.shadows.draw(ctx, { x: left, y: top, w: vw, h: vh }, k, sun, this.casters, { trees: this.trees, buildings: this.buildings, props: this.props });
+    setSun(sun);
 
     // 3. Y-sorted world.
     const items: DrawItem[] = [];
     const inView = (b: Box) => b.x1 >= v.x0 && b.x0 <= v.x1 && b.y1 >= v.y0 && b.y0 <= v.y1;
     const f = spec.focus;
+    const lamps = this.skyLook().lamps;
     for (const s of this.statics) {
       if (!inView(s.box)) continue;
       if (s.type === 'tree') {
         const t = s.t;
         const behind = !!f && f.y < t.y && f.y > s.box.y0 + 10 && f.x > s.box.x0 + 10 && f.x < s.box.x1 - 10;
         const sway = Math.sin(clock * 0.8 + t.seed) * 0.015;
-        items.push({ y: s.y, draw: () => drawTree(ctx, this.trees, t, behind ? 0.5 : 1, sway) });
+        items.push({ y: s.y, draw: () => drawTree(ctx, this.trees, t, behind ? 0.5 : 1, sway, white) });
+      } else if (s.type === 'grass') {
+        const g = s.g;
+        // Long grass leans in the wind, and away from anyone wading through it.
+        let lean = Math.sin(clock * 1.3 + g.x * 0.02 + g.y * 0.013) * 0.09 + Math.sin(clock * 2.9 + g.x) * 0.025;
+        if (f && Math.abs(f.x - g.x) < 26 && Math.abs(f.y - g.y) < 16) lean += (g.x < f.x ? 1 : -1) * 0.5 * (1 - Math.abs(f.x - g.x) / 26);
+        items.push({ y: s.y, draw: () => this.clumps.draw(ctx, g, lean) });
       } else if (s.type === 'building') {
         const b = s.b;
         const behind = !!f && f.y < b.y + b.h && f.y > s.box.y0 && f.x > b.x - 10 && f.x < b.x + b.w + 10;
         items.push({
           y: s.y,
           draw: () => {
-            drawBuilding(ctx, this.buildings, b, behind ? 0.55 : 1);
+            drawBuilding(ctx, this.buildings, b, behind ? 0.55 : 1, white);
+            if (lamps > 0.02) lightWindows(ctx, b, lamps * (behind ? 0.55 : 1));
             if (this.decor.holiday) this.drawEaveLights(ctx, b, clock, behind ? 0.55 : 1);
           },
         });
@@ -532,7 +578,7 @@ export class WorldView {
             // The half-painted cabinet, once it's been finished, is drawn the way it was painted.
             const done = pr.kind === 'cabinet' ? this.decor.restored?.cabinet : undefined;
             if (done) drawPiece(ctx, pieceDef('cabinet'), done, pr.x, pr.y, PIECE_SCALE);
-            else drawProp(ctx, pr, clock);
+            else this.props.draw(ctx, pr, clock, white);
             if (pr.kind === 'venueSign' && this.decor.sign) drawSignNote(ctx, pr.x, pr.y, this.decor.sign);
           },
         });
@@ -559,6 +605,7 @@ export class WorldView {
     spec.actors?.(items, v);
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
+    setSun(null);
 
     // 4. X-ray pass, overlay, particles, cloud shadows.
     if (spec.ghosts) {
@@ -570,7 +617,7 @@ export class WorldView {
     spec.overlay?.(ctx, v);
     this.drawParticles(ctx, false);
     this.drawClouds(ctx, v, clock);
-    this.drawSky(ctx, v, clock, left, top, vw, vh);
+    this.drawSky(ctx, v, clock, left, top, vw, vh, spec.focus);
 
     // 5. Screen space.
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -580,8 +627,8 @@ export class WorldView {
     spec.screen?.(ctx, left, top, z);
     this.drawParticles(ctx, true);
     const vg = ctx.createRadialGradient(this.vw / 2, this.vh * 0.45, Math.min(this.vw, this.vh) * 0.45, this.vw / 2, this.vh / 2, Math.max(this.vw, this.vh) * 0.75);
-    vg.addColorStop(0, 'rgba(60,40,10,0)');
-    vg.addColorStop(1, 'rgba(60,40,10,0.28)');
+    vg.addColorStop(0, 'rgba(44,26,30,0)');
+    vg.addColorStop(1, 'rgba(44,26,30,0.26)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, this.vw, this.vh);
   }
@@ -727,26 +774,93 @@ export class WorldView {
   }
 
   /** The whole scene in the light of the moment, then warm glows where lamps are lit. */
-  private drawSky(ctx: Ctx, v: Box, clock: number, left: number, top: number, vw: number, vh: number): void {
+  private drawSky(ctx: Ctx, v: Box, clock: number, left: number, top: number, vw: number, vh: number, focus: { x: number; y: number } | null): void {
     const look = this.skyLook();
     ctx.save();
-    if (look.tint !== '#ffffff') {
+    if (look.lamps > 0.02 && look.dark > 0.02) {
+      // After sundown the light comes from the lamps, and a little from the moon round whoever you're following.
+      const lamps = this.lamps.filter((l) => l.x + l.r > v.x0 && l.x - l.r < v.x1 && l.y + l.r > v.y0 && l.y - l.r < v.y1);
+      if (this.decor.holiday) {
+        for (const b of this.map.buildings) lamps.push({ x: b.x + b.w / 2, y: b.y + b.h - b.wall * 0.4, r: b.w * 0.6 + 40, rgb: '104,62,50', k: 0.6 });
+      }
+      if (focus) lamps.push({ x: focus.x, y: focus.y - 20, r: 230, rgb: '74,70,58', k: look.dark / Math.max(0.2, look.lamps) });
+      this.lightMap.draw(ctx, left, top, vw, vh, mixHex(look.tint, '#5f69b4', look.dark * 0.72), lamps, look.lamps, glowSprite);
+    } else if (look.tint !== '#ffffff') {
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = look.tint;
       ctx.fillRect(left - 20, top - 20, vw + 40, vh + 40);
     }
-    if (look.warm > 0.005) {
+    // Snow gives back the sky, so the low sun colours it less.
+    const warm = look.warm * (1 - 0.75 * (this.decor.weather?.cover ?? 0));
+    if (warm > 0.005) {
+      // Low sun comes in from the upper left and tires before it reaches the far corner.
       ctx.globalCompositeOperation = 'soft-light';
-      ctx.fillStyle = `rgba(255,150,60,${look.warm * 2.2})`;
+      const g = ctx.createLinearGradient(left, top, left + vw * 0.8, top + vh);
+      g.addColorStop(0, `rgba(255,176,74,${Math.min(1, warm * 4.4)})`);
+      g.addColorStop(0.5, `rgba(255,140,70,${warm * 2})`);
+      g.addColorStop(1, `rgba(150,84,120,${warm * 1.7})`);
+      ctx.fillStyle = g;
       ctx.fillRect(left - 20, top - 20, vw + 40, vh + 40);
     }
     if (look.lamps > 0.02) this.drawLamps(ctx, v, clock, look.lamps);
     // Fireflies are a warm-weather thing.
     if (look.dark > 0.3 && (this.season === 'summer' || this.season === 'spring')) this.drawFireflies(ctx, v, clock, (look.dark - 0.3) / 0.7);
     ctx.restore();
+    // Dust and pollen turning over in the low sun.
+    const air = Math.min(1, look.warm * 7) * (1 - look.dark) * (1 - (this.decor.weather?.rain ?? 0));
+    if (air > 0.05 && !this.calm) this.drawMotes(ctx, v, clock, air);
   }
 
-  /** Lit windows, the string lights and the venue sign. */
+  /** The fishing hole catching the light: a few slivers that come and go. */
+  private drawGlints(ctx: Ctx, v: Box, clock: number): void {
+    for (const a of this.map.areas) {
+      if (a.kind !== 'water' || a.shape.type !== 'ellipse') continue;
+      const s = a.shape;
+      if (s.x + s.rx < v.x0 || s.x - s.rx > v.x1 || s.y + s.ry < v.y0 || s.y - s.ry > v.y1) continue;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#f4fbff';
+      for (let i = 0; i < 12; i++) {
+        const k = Math.sin(clock * (this.calm ? 0.3 : 0.9) + i * 2.4);
+        if (k < 0.05) continue;
+        const ang = hash2(i, 3, 88) * Math.PI * 2;
+        const d = Math.sqrt(hash2(i, 4, 88)) * 0.72;
+        const x = s.x + Math.cos(ang) * d * s.rx + Math.sin(clock * 0.4 + i) * 5;
+        const y = s.y + Math.sin(ang) * d * s.ry;
+        const w = (5 + hash2(i, 5, 88) * 11) * k;
+        ctx.globalAlpha = k * 0.55;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x - w, y);
+        ctx.quadraticCurveTo(x, y - 1.8, x + w, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Every lamp on the place that throws a pool of light: worked out once, from what's on the map. */
+  private buildLamps(): Lamp[] {
+    const out: Lamp[] = [];
+    for (const p of this.map.props) {
+      if (p.kind === 'festoon') {
+        const n = Math.max(2, Math.round((p.w ?? 200) / 70));
+        for (let i = 0; i < n; i++) out.push({ x: p.x + ((i + 0.5) / n) * (p.w ?? 200), y: p.y - 6, r: 120, rgb: '150,112,62', k: 0.85 });
+      } else if (p.kind === 'venueSign') out.push({ x: p.x, y: p.y - 24, r: 130, rgb: '150,112,62', k: 1 });
+      else if (p.kind === 'treehouse') out.push({ x: p.x - 12, y: p.y - 80, r: 120, rgb: '150,108,56', k: 1 });
+    }
+    for (const b of this.map.buildings) {
+      const barn = b.style === 'barn';
+      for (const q of fixtures(b)) {
+        out.push({ x: q.x + q.w / 2, y: q.y + q.h / 2 + (barn ? 34 : 26), r: barn ? 150 : 105, rgb: barn ? '170,124,66' : '156,108,54', k: 0.95 });
+      }
+      // The barns glow from the inside.
+      if (barn) out.push({ x: b.x + b.w / 2, y: b.y + b.h + 4, r: 190, rgb: '160,112,56', k: 0.9 });
+    }
+    return out;
+  }
+
+  /** What you see of a lamp itself: lit panes, bulbs, and a little bloom round each. */
   private drawLamps(ctx: Ctx, v: Box, clock: number, k: number): void {
     ctx.globalCompositeOperation = 'lighter';
     const glow = (x: number, y: number, r: number, rgb: string, a: number) => {
@@ -756,26 +870,58 @@ export class WorldView {
     };
     for (const p of this.map.props) {
       if (p.kind === 'festoon') {
+        if (p.x > v.x1 + 30 || p.x + (p.w ?? 200) < v.x0 - 30 || p.y < v.y0 - 20 || p.y - 80 > v.y1) continue;
         for (const b of festoonBulbs(p)) {
           if (b.out && !this.decor.fixedBulbs) continue;
-          const flick = 0.75 + 0.25 * Math.sin(clock * 3 + b.x);
-          glow(b.x, b.y + 2, 26, '255,214,140', 0.55 * flick);
+          const flick = 0.8 + 0.2 * Math.sin(clock * 3 + b.x);
+          glow(b.x, b.y + 2, 17, '255,206,120', 0.8 * flick);
+          glow(b.x, b.y + 2, 5, '255,244,210', 0.9);
         }
       } else if (p.kind === 'venueSign') {
         glow(p.x, p.y - 50, 60, '255,214,140', 0.3);
+      } else if (p.kind === 'treehouse') {
+        // The lantern in the treehouse window.
+        glow(p.x - 12, p.y - 98, 26, '255,205,120', 0.7);
       }
     }
     for (const b of this.map.buildings) {
-      if (b.style === 'farmhouse') {
-        for (const wx of [43, b.w - 43, 105]) glow(b.x + wx, b.y + b.h - b.wall + 41, 34, '255,200,110', 0.45);
+      if (b.x > v.x1 + 40 || b.x + b.w < v.x0 - 40 || b.y > v.y1 + 40 || b.y + b.h < v.y0 - 40) continue;
+      for (const q of fixtures(b)) {
+        if (q.w) {
+          glow(q.x + q.w / 2, q.y + q.h / 2, 40, '255,170,76', 0.34);
+        } else {
+          glow(q.x, q.y, 34, '255,196,110', 0.6);
+          glow(q.x, q.y, 7, '255,246,214', 1);
+        }
       }
       if (this.decor.holiday) {
         const y = b.y + b.h - b.wall + 8;
         for (let x = b.x; x < b.x + b.w; x += 26) glow(x, y, 18, '255,170,120', 0.25);
       }
     }
-    // The lantern in the treehouse window.
-    glow(1132, 860, 30, '255,205,120', 0.55);
+  }
+
+  /** Specks hanging in the light of early and late sun. */
+  private drawMotes(ctx: Ctx, v: Box, clock: number, k: number): void {
+    const cell = 118;
+    const spr = glowSprite('255,232,170');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let gy = Math.floor(v.y0 / cell); gy <= Math.floor(v.y1 / cell); gy++) {
+      for (let gx = Math.floor(v.x0 / cell); gx <= Math.floor(v.x1 / cell); gx++) {
+        const h = hash2(gx, gy, 941);
+        if (h > 0.6) continue;
+        const ph = h * 40;
+        const a = 0.35 + 0.65 * Math.sin(clock * 0.7 + ph);
+        if (a < 0.05) continue;
+        const x = (gx + hash2(gx, gy, 942)) * cell + Math.sin(clock * 0.3 + ph) * 26;
+        const y = (gy + hash2(gx, gy, 943)) * cell + Math.cos(clock * 0.22 + ph) * 16;
+        const r = 1.6 + h * 3;
+        ctx.globalAlpha = a * k * 0.75;
+        ctx.drawImage(spr, x - r, y - r, r * 2, r * 2);
+      }
+    }
+    ctx.restore();
   }
 
   /** Fireflies over the grass after dark, blinking on and off. */
@@ -868,7 +1014,7 @@ export class WorldView {
   /** Snow cover (or frost): a white veil over the ground layer, with softer, brighter drifts in it. */
   private drawWhite(ctx: Ctx, v: Box, k: number): void {
     ctx.save();
-    ctx.fillStyle = `rgba(246,249,253,${0.74 * k})`;
+    ctx.fillStyle = `rgba(234,241,253,${0.88 * k})`;
     ctx.fillRect(v.x0 - 20, v.y0 - 20, v.x1 - v.x0 + 40, v.y1 - v.y0 + 40);
     if (k > 0.5) {
       // Drifts, feathered so they read as deeper snow, not shapes.
@@ -880,11 +1026,11 @@ export class WorldView {
           const x = gx * cell + hash2(gx, gy, 612) * cell;
           const y = gy * cell + hash2(gx, gy, 613) * cell;
           const r = 50 + hash2(gx, gy, 614) * 50;
-          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-          g.addColorStop(0, `rgba(255,255,255,${a})`);
-          g.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(x - r, y - r, r * 2, r * 2);
+          // Lit on the crown, blue on the side away from the sun.
+          ctx.globalAlpha = a;
+          ctx.drawImage(glowSprite('146,172,220'), x - r * 0.8, y - r * 0.2, r * 2.2, r);
+          ctx.globalAlpha = Math.min(1, a * 2.4);
+          ctx.drawImage(glowSprite('255,255,255'), x - r * 1.2, y - r * 0.6, r * 2.2, r);
         }
       }
     }
@@ -898,11 +1044,12 @@ export class WorldView {
       ctx.save();
       switch (q.kind) {
         case 'dust':
-          ctx.globalAlpha = f * 0.7;
-          ctx.beginPath();
-          ctx.arc(q.x, q.y, q.size * (1.6 - f * 0.6), 0, Math.PI * 2);
-          ctx.fillStyle = q.color;
-          ctx.fill();
+          // A soft puff that opens and thins as it hangs.
+          ctx.globalAlpha = f * 0.85;
+          {
+            const r = q.size * (2.9 - f * 1.5);
+            ctx.drawImage(glowSprite(rgbOf(q.color)), q.x - r, q.y - r * 0.85, r * 2, r * 1.7);
+          }
           break;
         case 'spark':
           ctx.globalAlpha = f;
@@ -953,6 +1100,7 @@ export class WorldView {
           ctx.globalAlpha = Math.min(1, f * 2);
           ctx.font = `800 ${q.size}px ui-rounded, system-ui, sans-serif`;
           ctx.textAlign = 'center';
+          ctx.lineJoin = 'round';
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = C.ink;
           ctx.strokeText(q.text ?? '', q.x, q.y);

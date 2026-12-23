@@ -11,7 +11,8 @@ import { drawKittenFigure } from '../render/characters';
 import { drawPiece } from '../render/furniture';
 import { C } from '../render/palette';
 import { drawPerson, type HeldItem, type PersonAction } from '../render/people';
-import { drawPorchFlag, drawProp, drawPumpkin, wallStar } from '../render/sprites';
+import { wallStar } from '../render/buildings';
+import { drawPorchFlag, drawProp, drawPumpkin } from '../render/sprites';
 import { drawRide } from '../render/vehicles';
 import type { PropDef } from '../world/mapTypes';
 
