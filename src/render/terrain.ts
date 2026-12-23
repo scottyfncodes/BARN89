@@ -1,5 +1,6 @@
 import { hash2 } from '../core/math';
 import type { AreaDef, Pt, RanchMap, RoadDef } from '../world/mapTypes';
+import { areaOutline, noise2, ribbon, roadSamples, type RoadSample } from '../world/organic';
 import { treeSolidRadius } from '../world/solids';
 import type { SeasonName } from '../content/seasons';
 import { C } from './palette';
@@ -108,6 +109,21 @@ export function tracePath(ctx: Ctx | Path2D, pts: readonly Pt[], loop = false): 
   if (loop) ctx.closePath();
 }
 
+/** A closed outline through the points, softened between them. */
+export function traceOutline(ctx: Ctx | Path2D, pts: readonly Pt[]): void {
+  const n = pts.length;
+  const mid = (i: number): Pt => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2];
+  ctx.moveTo(...mid(0));
+  for (let i = 1; i <= n; i++) ctx.quadraticCurveTo(pts[i % n][0], pts[i % n][1], ...mid(i));
+  ctx.closePath();
+}
+
+function outlinePath(pts: readonly Pt[]): Path2D {
+  const p = new Path2D();
+  traceOutline(p, pts);
+  return p;
+}
+
 function roadBounds(r: RoadDef) {
   let minX = Infinity;
   let minY = Infinity;
@@ -119,29 +135,39 @@ function roadBounds(r: RoadDef) {
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  const pad = r.width + 40;
+  const pad = r.width + 60;
   return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
 }
 
 function areaBounds(a: AreaDef) {
   const s = a.shape;
+  const pad = 24 + EDGE[a.kind].feather + EDGE[a.kind].rough;
   if (s.type === 'poly') {
     const xs = s.points.map((p) => p[0]);
     const ys = s.points.map((p) => p[1]);
-    return { minX: Math.min(...xs) - 20, minY: Math.min(...ys) - 20, maxX: Math.max(...xs) + 20, maxY: Math.max(...ys) + 20 };
+    return { minX: Math.min(...xs) - pad, minY: Math.min(...ys) - pad, maxX: Math.max(...xs) + pad, maxY: Math.max(...ys) + pad };
   }
-  if (s.type === 'rect') return { minX: s.x - 20, minY: s.y - 20, maxX: s.x + s.w + 20, maxY: s.y + s.h + 20 };
-  return { minX: s.x - s.rx - 20, minY: s.y - s.ry - 20, maxX: s.x + s.rx + 20, maxY: s.y + s.ry + 20 };
+  if (s.type === 'rect') return { minX: s.x - pad, minY: s.y - pad, maxX: s.x + s.w + pad, maxY: s.y + s.h + pad };
+  return { minX: s.x - s.rx - pad, minY: s.y - s.ry - pad, maxX: s.x + s.rx + pad, maxY: s.y + s.ry + pad };
 }
 
-function areaPath(ctx: Ctx, a: AreaDef, inset = 0): void {
-  const s = a.shape;
-  ctx.beginPath();
-  if (s.type === 'poly') {
-    s.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-  } else if (s.type === 'rect') ctx.roundRect(s.x + inset, s.y + inset, s.w - inset * 2, s.h - inset * 2, Math.max(0, (s.r ?? 0) - inset));
-  else ctx.ellipse(s.x, s.y, Math.max(1, s.rx - inset), Math.max(1, s.ry - inset), 0, 0, Math.PI * 2);
+/** How each kind of ground gives way to the grass: how far it fades, and how much its edge wanders. */
+const EDGE: Record<AreaDef['kind'], { feather: number; rough: number }> = {
+  woods: { feather: 54, rough: 46 },
+  meadow: { feather: 46, rough: 40 },
+  clay: { feather: 36, rough: 32 },
+  lawn: { feather: 12, rough: 7 },
+  dirt: { feather: 9, rough: 5 },
+  sand: { feather: 7, rough: 4 },
+  garden: { feather: 6, rough: 3 },
+  water: { feather: 10, rough: 4 },
+  asphalt: { feather: 0, rough: 0 },
+};
+
+/** The mulch bed and the patio were laid out by hand, so their edges stay close to true. */
+function edgeOf(a: AreaDef): { feather: number; rough: number } {
+  if (a.kind === 'clay' && a.shape.type === 'poly') return { feather: 7, rough: 5 };
+  return EDGE[a.kind];
 }
 
 const areaFill = (k: AreaDef['kind']): string => (k === 'lawn' ? pal.lawn : k === 'meadow' ? pal.meadow : k === 'woods' ? pal.woods : AREA_FILL[k]);
@@ -167,9 +193,10 @@ export class TerrainTiles {
   private cache = new Map<string, HTMLCanvasElement>();
   private order: string[] = [];
   private scale = 1;
-  private season: SeasonName = 'summer';
+  season: SeasonName = 'summer';
   private readonly roadBox: ReturnType<typeof roadBounds>[];
   private readonly areaBox: ReturnType<typeof areaBounds>[];
+  private readonly shapes: GroundShapes;
 
   constructor(
     private readonly map: RanchMap,
@@ -177,6 +204,7 @@ export class TerrainTiles {
   ) {
     this.roadBox = map.roads.map(roadBounds);
     this.areaBox = map.areas.map(areaBounds);
+    this.shapes = groundShapes(map);
   }
 
   setScale(s: number): void {
@@ -235,13 +263,91 @@ export class TerrainTiles {
     c.height = px;
     const ctx = c.getContext('2d')!;
     ctx.setTransform(this.scale, 0, 0, this.scale, -tx * TILE * this.scale, -ty * TILE * this.scale);
-    drawGround(ctx, this.map, tx * TILE, ty * TILE, TILE, this.roadBox, this.areaBox, this.season);
+    drawGround(ctx, this.map, tx * TILE, ty * TILE, TILE, this.roadBox, this.areaBox, this.shapes, this.season);
     return c;
   }
 }
 
 const hit = (b: { minX: number; minY: number; maxX: number; maxY: number }, x: number, y: number, s: number) =>
   b.maxX >= x && b.minX <= x + s && b.maxY >= y && b.minY <= y + s;
+
+/** How solid each step of an area's edge is, outermost first: a wide edge takes more, finer steps. */
+const fadeOf = (feather: number): number[] => (feather > 20 ? [0.08, 0.1, 0.12, 0.15, 0.18, 0.22, 0.28, 0.36, 0.5, 1] : [0.22, 0.34, 0.55, 1]);
+
+interface RoadShape {
+  samples: RoadSample[];
+  /** From the widest and faintest in: scuffed grass, worn verge, shoulder, surface, crown. */
+  layers: Path2D[];
+  tracks: Path2D | null;
+}
+
+interface GroundShapes {
+  roads: RoadShape[];
+  /** Each area from its faintest outer edge in to solid ground. */
+  areas: Path2D[][];
+}
+
+/** Every outline on the ground, worked out once for the map and shared by all its tiles. */
+function groundShapes(map: RanchMap): GroundShapes {
+  return {
+    roads: map.roads.map((r, i) => {
+      const samples = roadSamples(map, i);
+      const seed = 900 + i * 10;
+      const slim = r.kind === 'footpath' ? 0.62 : 1;
+      const layer = (grow: number, rough: number, k: number) => outlinePath(ribbon(samples, grow, rough, seed + k));
+      const layers =
+        r.kind === 'creek'
+          ? [layer(15, 12, 0), layer(6, 6, 2), layer(0, 4, 4), layer(-r.width * 0.16, 5, 6)]
+          : [layer(15 * slim, 13 * slim, 0), layer(7 * slim, 7 * slim, 2), layer(2.5 * slim, 3.5 * slim, 4), layer(-1, 3 * slim, 4), outlinePath(ribbon(crown(samples, r), 0, 5 * slim, seed + 6))];
+      return { samples, layers, tracks: r.kind === 'creek' ? trickle(samples) : r.kind === 'footpath' ? null : wheelTracks(samples, r) };
+    }),
+    areas: map.areas.map((a, i) => {
+      if (a.kind === 'asphalt') return [];
+      const { feather, rough } = edgeOf(a);
+      const seed = 1200 + i * 10;
+      return fadeOf(feather).map((_, j, all) => outlinePath(areaOutline(a, feather * (1 - (1.4 * j) / (all.length - 1)), rough, seed)));
+    }),
+  };
+}
+
+/** The paler middle of the road, closing up before a junction so two never lie over each other. */
+function crown(samples: RoadSample[], r: RoadDef): RoadSample[] {
+  return samples.map((q) => {
+    const k = 0.55 * Math.max(0, Math.min(1, (q.toJoin - r.width * 0.5) / 60));
+    return { ...q, left: q.left * k, right: q.right * k };
+  });
+}
+
+/** Two worn wheel tracks, wavering, that let go before a junction. */
+function wheelTracks(samples: RoadSample[], r: RoadDef): Path2D {
+  const p = new Path2D();
+  for (const side of [-1, 1]) {
+    let run: RoadSample[] = [];
+    const flush = () => {
+      if (run.length > 3) traceOutline(p, ribbon(run, 0, 1.6, 77 + side));
+      run = [];
+    };
+    samples.forEach((q, i) => {
+      // Here and there the track is faint enough to lose.
+      if (q.toJoin < r.width * 0.95 || noise2(i / 14, side * 5, 78) < -0.55) return flush();
+      const off = side * r.width * 0.235 + 2 * noise2(i / 11, side, 79);
+      const w = r.width * 0.075 * (1 + 0.35 * noise2(i / 7, side * 3, 80));
+      run.push({ ...q, x: q.x + q.nx * off, y: q.y + q.ny * off, left: w, right: w });
+    });
+    flush();
+  }
+  return p;
+}
+
+/** The water down the middle of the creek bed, finding its own way between the banks. */
+function trickle(samples: RoadSample[]): Path2D {
+  const line = samples.map((q, i): RoadSample => {
+    const off = 5 * noise2(i / 6, 3, 91);
+    const w = 2.6 + 1.3 * noise2(i / 4, 7, 92);
+    return { ...q, x: q.x + q.nx * off, y: q.y + q.ny * off, left: w, right: w };
+  });
+  return outlinePath(ribbon(line, 0, 0.8, 93));
+}
 
 export function drawGround(
   ctx: Ctx,
@@ -251,6 +357,7 @@ export function drawGround(
   size: number,
   roadBox = map.roads.map(roadBounds),
   areaBox = map.areas.map(areaBounds),
+  shapes = groundShapes(map),
   season: SeasonName = 'summer',
 ): void {
   pal = GROUND[season];
@@ -268,77 +375,28 @@ export function drawGround(
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       const col = h > 0.5 ? pal.blotchLight : pal.blotchDark;
       g.addColorStop(0, col);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
+      // Fade to the same colour, not to black: canvas gradients blend through whatever is named here.
+      g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)'));
       ctx.fillStyle = g;
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
   }
 
-  // Areas (woods floor, lawns, meadow, sand, dirt, garden, water).
+  // Areas (woods floor, lawns, meadow, sand, dirt, garden).
   map.areas.forEach((a, i) => {
-    if (!hit(areaBox[i], x0, y0, size)) return;
-    drawArea(ctx, a, x0, y0, size);
+    if (a.kind !== 'water' && a.kind !== 'asphalt' && hit(areaBox[i], x0, y0, size)) drawArea(ctx, a, shapes.areas[i], x0, y0, size);
   });
 
-  // The creek bed, then the pools over it (it runs into and out of the fishing hole), then roads and paths.
-  map.roads.forEach((r, i) => {
-    if (r.kind === 'creek' && hit(roadBox[i], x0, y0, size)) drawRoad(ctx, r);
-  });
+  // The creek bed, then the pool over it (it runs into and out of the fishing hole), then roads and paths.
+  const roads = map.roads.map((r, i) => ({ r, s: shapes.roads[i], on: hit(roadBox[i], x0, y0, size) })).filter((q) => q.on);
+  for (const { r, s } of roads) if (r.kind === 'creek') drawCreek(ctx, s, x0, y0, size);
   map.areas.forEach((a, i) => {
-    if (a.kind === 'water' && hit(areaBox[i], x0, y0, size)) drawArea(ctx, a, x0, y0, size);
+    if (a.kind === 'water' && hit(areaBox[i], x0, y0, size)) drawPond(ctx, a, shapes.areas[i], season);
   });
-  map.roads.forEach((r, i) => {
-    if (r.kind !== 'creek' && hit(roadBox[i], x0, y0, size)) drawRoad(ctx, r);
-  });
+  drawRoads(ctx, roads.filter((q) => q.r.kind !== 'creek'), x0, y0, size);
+  for (const a of map.areas) if (a.kind === 'asphalt') drawHighway(ctx, a, x0, y0, size);
 
-  // Grass tufts and wildflowers, skipping anything that lands on a path or sand.
-  const G = 26;
-  for (let gy = Math.floor(y0 / G) - 1; gy <= Math.floor((y0 + size) / G) + 1; gy++) {
-    for (let gx = Math.floor(x0 / G) - 1; gx <= Math.floor((x0 + size) / G) + 1; gx++) {
-      const h = hash2(gx, gy, 9);
-      if (h < 0.45) continue;
-      const x = gx * G + hash2(gx, gy, 10) * G;
-      const y = gy * G + hash2(gx, gy, 11) * G;
-      if (!isGrassy(map, x, y)) continue;
-      if (h > 1 - pal.leaves) {
-        // A fallen leaf.
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(hash2(gx, gy, 13) * 6.3);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 3.4, 1.7, 0, 0, Math.PI * 2);
-        ctx.fillStyle = ['#d9862e', '#b94a2a', '#e3a23a', '#9a6a32'][Math.floor(hash2(gx, gy, 12) * 4)];
-        ctx.fill();
-        ctx.restore();
-      } else if (h > 1 - pal.leaves - pal.flowers) {
-        const colors = pal.flowerColors;
-        const col = colors[Math.floor(hash2(gx, gy, 12) * colors.length)];
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, 1.7, 0, Math.PI * 2);
-          ctx.fillStyle = col;
-          ctx.fill();
-        }
-        ctx.beginPath();
-        ctx.arc(x, y, 1.3, 0, Math.PI * 2);
-        ctx.fillStyle = '#e8a23a';
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = h > 0.75 ? pal.dark : pal.light;
-        ctx.lineWidth = 1.3;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x - 3, y);
-        ctx.lineTo(x - 4, y - 5);
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 0.5, y - 7);
-        ctx.moveTo(x + 3, y);
-        ctx.lineTo(x + 5, y - 5);
-        ctx.stroke();
-      }
-    }
-  }
+  drawGrass(ctx, map, roads.map((q) => q.s), x0, y0, size);
 
   // Static shadows for trees and buildings (light from the upper left).
   for (const t of map.trees) {
@@ -366,6 +424,83 @@ export function drawGround(
   }
 }
 
+/** One clump: a few blades fanned from a root, `n` of them, `k` times the usual height. */
+function tuft(ctx: Ctx, x: number, y: number, k: number, n: number, color: string): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const lean = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+    const h = k * (7 - Math.abs(lean) * 2.4);
+    ctx.moveTo(x + lean * 3, y);
+    ctx.quadraticCurveTo(x + lean * 3.4, y - h * 0.6, x + lean * 5.4 * k, y - h);
+  }
+  ctx.stroke();
+}
+
+/** Grass in drifts rather than an even sprinkle, wildflowers among it, and tufts leaning in over the path edges. */
+function drawGrass(ctx: Ctx, map: RanchMap, roads: RoadShape[], x0: number, y0: number, size: number): void {
+  const near = roads.flatMap((r) => r.samples.filter((q) => q.x > x0 - 90 && q.x < x0 + size + 90 && q.y > y0 - 90 && q.y < y0 + size + 90));
+  const G = 26;
+  for (let gy = Math.floor(y0 / G) - 1; gy <= Math.floor((y0 + size) / G) + 1; gy++) {
+    for (let gx = Math.floor(x0 / G) - 1; gx <= Math.floor((x0 + size) / G) + 1; gx++) {
+      const h = hash2(gx, gy, 9);
+      const x = gx * G + hash2(gx, gy, 10) * G;
+      const y = gy * G + hash2(gx, gy, 11) * G;
+      const thick = noise2(x / 95, y / 95, 14);
+      const leaf = h > 1 - pal.leaves;
+      const flower = !leaf && h > 1 - pal.leaves - pal.flowers * (1 + thick);
+      if (!leaf && !flower && h < 0.74 - thick * 0.42) continue;
+      if (!isGrassy(map, x, y) || near.some((q) => Math.hypot(q.x - x, q.y - y) < Math.max(q.left, q.right) + 6)) continue;
+      if (leaf) {
+        // A fallen leaf.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(hash2(gx, gy, 13) * 6.3);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 3.4, 1.7, 0, 0, Math.PI * 2);
+        ctx.fillStyle = ['#d9862e', '#b94a2a', '#e3a23a', '#9a6a32'][Math.floor(hash2(gx, gy, 12) * 4)];
+        ctx.fill();
+        ctx.restore();
+      } else if (flower) {
+        const colors = pal.flowerColors;
+        const col = colors[Math.floor(hash2(gx, gy, 12) * colors.length)];
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, 1.7, 0, Math.PI * 2);
+          ctx.fillStyle = col;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+        ctx.fillStyle = '#e8a23a';
+        ctx.fill();
+      } else {
+        const v = hash2(gx, gy, 15);
+        tuft(ctx, x, y, 0.75 + v * 0.3 + Math.max(0, thick) * 0.5, thick > 0.25 && v > 0.4 ? 5 : 3, v > 0.55 ? pal.dark : pal.light);
+      }
+    }
+  }
+  // The verge: grass grown in over the edge of a path, thick in places and trodden bare in others.
+  for (const { samples } of roads) {
+    samples.forEach((q, i) => {
+      if (q.x < x0 - 50 || q.x > x0 + size + 50 || q.y < y0 - 50 || q.y > y0 + size + 50) return;
+      for (const side of [-1, 1]) {
+        const seed = Math.round(samples[0].x) + side;
+        if (hash2(i, seed, 16) > 0.42 + noise2(i / 9, side * 4, seed) * 0.5) continue;
+        const out = (side > 0 ? q.left : q.right) + 1 + hash2(i, seed, 17) * 7;
+        const x = q.x + q.nx * side * out + (hash2(i, seed, 18) - 0.5) * 8;
+        const y = q.y + q.ny * side * out;
+        if (!isGrassy(map, x, y) || near.some((o) => Math.hypot(o.x - x, o.y - y) < Math.min(o.left, o.right) - 1)) continue;
+        const v = hash2(i, seed, 19);
+        tuft(ctx, x, y + 2, 0.7 + v * 0.45, v > 0.6 ? 5 : 3, v > 0.35 ? pal.dark : pal.light);
+      }
+    });
+  }
+}
+
 function isGrassy(map: RanchMap, x: number, y: number): boolean {
   for (const a of map.areas) {
     if (a.kind === 'lawn' || a.kind === 'meadow' || a.kind === 'woods') continue;
@@ -375,23 +510,13 @@ function isGrassy(map: RanchMap, x: number, y: number): boolean {
     } else if (s.type === 'rect') {
       if (x > s.x - 4 && x < s.x + s.w + 4 && y > s.y - 4 && y < s.y + s.h + 4) return false;
     } else {
-      const dx = (x - s.x) / (s.rx + 6);
-      const dy = (y - s.y) / (s.ry + 6);
+      // Grass creeps in over the edge of the bare red dirt.
+      const over = a.kind === 'clay' ? -s.ry * 0.24 : 6;
+      const dx = (x - s.x) / (s.rx + over);
+      const dy = (y - s.y) / (s.ry + over);
       if (dx * dx + dy * dy < 1) return false;
-    }
-  }
-  for (const r of map.roads) {
-    const half = r.width / 2 + 6;
-    const pts = r.loop ? [...r.points, r.points[0]] : r.points;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i];
-      const [bx, by] = pts[i + 1];
-      const dx = bx - ax;
-      const dy = by - ay;
-      const l2 = dx * dx + dy * dy;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
-      // Generous: curves bulge beyond the polyline.
-      if (Math.hypot(x - (ax + dx * t), y - (ay + dy * t)) < half + 14) return false;
+      // Nor on the sand of the fishing hole's landing.
+      if (a.kind === 'water' && Math.abs(x - s.x - 6) < 84 && y < s.y && y > s.y - s.ry - 50) return false;
     }
   }
   for (const b of map.buildings) {
@@ -410,158 +535,276 @@ function pointInPoly(x: number, y: number, pts: readonly Pt[]): boolean {
   return inside;
 }
 
-function drawRoad(ctx: Ctx, r: RoadDef): void {
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const path = new Path2D();
-  tracePath(path, r.points, r.loop);
-  if (r.kind === 'creek') {
-    // A red-dirt creek bed: dark cut banks, a pale sandy bed, smooth rocks, a trickle down the middle.
-    ctx.strokeStyle = 'rgba(96,52,30,0.55)';
-    ctx.lineWidth = r.width + 12;
-    ctx.stroke(path);
-    ctx.strokeStyle = '#b4643a';
-    ctx.lineWidth = r.width + 2;
-    ctx.stroke(path);
-    ctx.strokeStyle = '#d99a6a';
-    ctx.lineWidth = r.width * 0.7;
-    ctx.stroke(path);
-    ctx.setLineDash([3, 9, 5, 15]);
-    ctx.strokeStyle = 'rgba(236,222,200,0.9)';
-    ctx.lineWidth = 4.5;
-    ctx.stroke(path);
-    ctx.setLineDash([2, 13, 4, 21]);
-    ctx.lineDashOffset = 7;
-    ctx.strokeStyle = 'rgba(120,108,98,0.75)';
-    ctx.lineWidth = 6;
-    ctx.stroke(path);
-    ctx.lineDashOffset = 0;
-    ctx.setLineDash([]);
-    ctx.strokeStyle = C.waterDeep;
-    ctx.lineWidth = 5;
-    ctx.stroke(path);
-    ctx.strokeStyle = C.water;
-    ctx.lineWidth = 3;
-    ctx.stroke(path);
-    return;
+/** A red-dirt creek bed: cut banks, a pale sandy bed, smooth rocks, a trickle finding its way down. */
+function drawCreek(ctx: Ctx, s: RoadShape, x0: number, y0: number, size: number): void {
+  ['rgba(140,84,50,0.3)', 'rgba(110,62,36,0.6)', '#b4643a', '#d29468'].forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.fill(s.layers[i]);
+  });
+  s.samples.forEach((q, i) => {
+    if (q.x < x0 - 40 || q.x > x0 + size + 40 || q.y < y0 - 40 || q.y > y0 + size + 40) return;
+    // Rocks gather in bars, with bare sand between them.
+    const bar = noise2(i / 5, 2, 95);
+    for (let k = 0; k < 3; k++) {
+      const h = hash2(i, k, 96);
+      if (h > 0.45 + bar * 0.5) continue;
+      const side = hash2(i, k, 97) * 2 - 1;
+      const across = Math.sign(side || 1) * (6 + Math.abs(side) * 9);
+      const x = q.x + q.nx * across + (hash2(i, k, 98) - 0.5) * 9;
+      const y = q.y + q.ny * across + (hash2(i, k, 99) - 0.5) * 9;
+      const r = 1.6 + hash2(i, k, 100) * 2.8;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 0.8, r + 0.5, r * 0.7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(90,48,28,0.4)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.68, 0, 0, Math.PI * 2);
+      ctx.fillStyle = h > 0.25 ? '#e6d8c2' : '#a89c90';
+      ctx.fill();
+    }
+  });
+  if (s.tracks) {
+    ctx.fillStyle = C.water;
+    ctx.fill(s.tracks);
+    ctx.strokeStyle = 'rgba(63,120,150,0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke(s.tracks);
   }
-  if (r.kind === 'footpath') {
-    ctx.strokeStyle = 'rgba(150,110,60,0.35)';
-    ctx.lineWidth = r.width + 4;
-    ctx.stroke(path);
-    ctx.strokeStyle = C.footpath;
-    ctx.lineWidth = r.width;
-    ctx.stroke(path);
-    ctx.setLineDash([2, 14]);
-    ctx.strokeStyle = 'rgba(255,240,200,0.7)';
-    ctx.lineWidth = 3;
-    ctx.stroke(path);
-    ctx.setLineDash([]);
-    return;
-  }
-  const base = r.kind === 'gravel' ? C.gravel : C.dirt;
-  ctx.strokeStyle = r.kind === 'gravel' ? C.gravelEdge : C.dirtDark;
-  ctx.lineWidth = r.width + 8;
-  ctx.stroke(path);
-  ctx.strokeStyle = base;
-  ctx.lineWidth = r.width;
-  ctx.stroke(path);
-  // Two tyre tracks: a darker band with the middle painted back over.
-  ctx.strokeStyle = r.kind === 'gravel' ? C.gravelTrack : C.dirtDark;
-  ctx.lineWidth = r.width * 0.62;
-  ctx.stroke(path);
-  ctx.strokeStyle = base;
-  ctx.lineWidth = r.width * 0.42;
-  ctx.stroke(path);
-  // Pebbles.
-  ctx.setLineDash([1.5, 11, 2.5, 17]);
-  ctx.strokeStyle = 'rgba(255,248,225,0.8)';
-  ctx.lineWidth = 2.4;
-  ctx.stroke(path);
-  ctx.setLineDash([2, 23]);
-  ctx.strokeStyle = 'rgba(140,105,60,0.55)';
-  ctx.lineWidth = r.width * 0.8;
-  ctx.stroke(path);
-  ctx.setLineDash([]);
 }
 
-function drawArea(ctx: Ctx, a: AreaDef, x0: number, y0: number, size: number): void {
-  const s = a.shape;
-  ctx.save();
-  if (a.kind === 'water') {
-    // Muddy bank, reeds, water, highlights, lily pads.
-    if (s.type !== 'ellipse') return;
-    ctx.beginPath();
-    ctx.ellipse(s.x, s.y + 4, s.rx + 12, s.ry + 10, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#9b8a55';
-    ctx.fill();
-    areaPath(ctx, a);
-    const g = ctx.createRadialGradient(s.x - s.rx * 0.2, s.y - s.ry * 0.3, 10, s.x, s.y, s.rx);
-    g.addColorStop(0, C.waterLight);
-    g.addColorStop(0.45, C.water);
-    g.addColorStop(1, C.waterDeep);
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath();
-      const wx = s.x - s.rx * 0.5 + hash2(i, 1, 77) * s.rx;
-      const wy = s.y - s.ry * 0.5 + hash2(i, 2, 77) * s.ry;
-      ctx.moveTo(wx - 10, wy);
-      ctx.quadraticCurveTo(wx, wy - 4, wx + 10, wy);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 6; i++) {
-      const a2 = hash2(i, 5, 31) * Math.PI * 2;
-      const lx = s.x + Math.cos(a2) * s.rx * 0.65;
-      const ly = s.y + Math.sin(a2) * s.ry * 0.6;
-      ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.arc(lx, ly, 7, a2, a2 + Math.PI * 1.75);
-      ctx.closePath();
-      ctx.fillStyle = '#5f9e3f';
-      ctx.fill();
-      if (i % 2 === 0) {
+const SURFACE = {
+  footpath: { edge: '#c9ab74', base: C.footpath, crown: 'rgba(255,240,206,0.22)' },
+  dirt: { edge: '#b48f5c', base: '#d3b07a', crown: 'rgba(255,232,190,0.16)' },
+  gravel: { edge: '#c2a26a', base: '#dabf8c', crown: 'rgba(255,244,214,0.2)' },
+} as const;
+
+/**
+ * Roads and paths together, a layer at a time (all the worn verges, then all the shoulders, then all the
+ * surfaces), so where they meet they run into each other instead of lying one on top of the next.
+ */
+function drawRoads(ctx: Ctx, roads: { r: RoadDef; s: RoadShape }[], x0: number, y0: number, size: number): void {
+  const kinds = ['footpath', 'dirt', 'gravel'] as const;
+  const each = (draw: (s: RoadShape, look: (typeof SURFACE)[(typeof kinds)[number]], r: RoadDef) => void) => {
+    for (const k of kinds) for (const { r, s } of roads) if (r.kind === k) draw(s, SURFACE[k], r);
+  };
+  const fill = (path: Path2D, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fill(path);
+  };
+  each((s) => fill(s.layers[0], 'rgba(196,164,106,0.2)'));
+  each((s) => fill(s.layers[1], 'rgba(190,154,96,0.34)'));
+  each((s, look) => fill(s.layers[2], look.edge));
+  each((s, look) => fill(s.layers[3], look.base));
+  each((s, look) => fill(s.layers[4], look.crown));
+  each((s) => s.tracks && fill(s.tracks, 'rgba(166,126,72,0.34)'));
+  // Loose stones, a few at a time, and on the drives a little grass down the middle.
+  each((s, _look, r) => {
+    const seed = Math.round(r.points[0][0] + r.points[0][1]);
+    s.samples.forEach((q, i) => {
+      if (q.x < x0 - 60 || q.x > x0 + size + 60 || q.y < y0 - 60 || q.y > y0 + size + 60) return;
+      const n = r.kind === 'footpath' ? 1 : 3;
+      for (let k = 0; k < n; k++) {
+        const h = hash2(i, k, seed + 1);
+        if (h > 0.5) continue;
+        const across = (hash2(i, k, seed + 2) * 2 - 1) * Math.min(q.left, q.right) * 0.92;
+        const x = q.x + q.nx * across + (hash2(i, k, seed + 3) - 0.5) * 10;
+        const y = q.y + q.ny * across + (hash2(i, k, seed + 4) - 0.5) * 10;
         ctx.beginPath();
-        ctx.arc(lx + 2, ly - 1, 2.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffb7d0';
+        ctx.ellipse(x, y, 1 + h * 2, 0.8 + h * 1.4, 0, 0, Math.PI * 2);
+        ctx.fillStyle = h > 0.27 ? 'rgba(255,248,226,0.75)' : 'rgba(142,108,64,0.45)';
         ctx.fill();
       }
-    }
-    // Reeds round the edge.
-    ctx.strokeStyle = '#4f7d32';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 28; i++) {
-      const a2 = hash2(i, 9, 33) * Math.PI * 2;
-      const rx = s.x + Math.cos(a2) * (s.rx + 8);
-      const ry = s.y + Math.sin(a2) * (s.ry + 6);
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 2, ry - 12);
-      ctx.moveTo(rx + 3, ry);
-      ctx.lineTo(rx + 4, ry - 9);
-      ctx.stroke();
-      if (i % 3 === 0) {
-        ctx.fillStyle = '#7a4e2c';
-        ctx.fillRect(rx - 3.5, ry - 16, 3, 6);
+      if (r.kind !== 'footpath' && q.toJoin > r.width * 1.2 && hash2(i, 5, seed) < 0.12 + noise2(i / 10, 1, seed) * 0.5) {
+        const across = (hash2(i, 6, seed) - 0.5) * r.width * 0.16;
+        tuft(ctx, q.x + q.nx * across, q.y + q.ny * across + 2, 0.55 + hash2(i, 7, seed) * 0.25, 3, hash2(i, 8, seed) > 0.5 ? pal.dark : pal.light);
+      }
+    });
+  });
+}
+
+/** Where the fishing hole's reeds stand, as angles round the bank: thick in the corners, open at the landing. */
+const REED_BEDS: { at: number; spread: number; n: number }[] = [
+  { at: 2.5, spread: 0.34, n: 15 },
+  { at: 1.05, spread: 0.3, n: 13 },
+  { at: -0.62, spread: 0.2, n: 8 },
+  { at: 3.35, spread: 0.16, n: 6 },
+  { at: 0.3, spread: 0.12, n: 4 },
+];
+
+/** The fishing hole: a landing where the trail comes down, muddy banks, shallows shelving to deep water, reeds in the corners. */
+function drawPond(ctx: Ctx, a: AreaDef, edge: Path2D[], season: SeasonName): void {
+  const s = a.shape;
+  if (s.type !== 'ellipse') return;
+  /** The bank at an angle, `out` units past the waterline. */
+  const ring = areaOutline(a, 0, 0, 0);
+  const bank = (ang: number, out: number): Pt => {
+    let best = ring[0];
+    let score = Infinity;
+    for (const p of ring) {
+      const d = Math.abs(Math.atan2(Math.sin(Math.atan2((p[1] - s.y) / s.ry, (p[0] - s.x) / s.rx) - ang), Math.cos(Math.atan2((p[1] - s.y) / s.ry, (p[0] - s.x) / s.rx) - ang)));
+      if (d < score) {
+        score = d;
+        best = p;
       }
     }
-    ctx.restore();
-    return;
+    const len = Math.hypot(best[0] - s.x, best[1] - s.y) || 1;
+    return [best[0] + ((best[0] - s.x) / len) * out, best[1] + ((best[1] - s.y) / len) * out];
+  };
+  ctx.save();
+  // The landing: pale trodden sand sloping in from the trail.
+  const landing: Pt[] = [[-74, -70], [-50, -98], [-18, -110], [8, -132], [30, -112], [62, -100], [88, -72], [50, -56], [4, -52], [-40, -58]];
+  for (const [k, col] of [[1.16, 'rgba(196,164,106,0.3)'], [1.07, 'rgba(190,154,96,0.45)'], [1, C.footpath]] as const) {
+    ctx.beginPath();
+    traceOutline(ctx, landing.map(([x, y]): Pt => [s.x + 4 + (x - 4) * k, s.y - 84 + (y + 84) * k]));
+    ctx.fillStyle = col;
+    ctx.fill();
   }
+  ctx.fillStyle = 'rgba(150,126,76,0.4)';
+  ctx.fill(edge[0]);
+  ctx.fillStyle = '#94784c';
+  ctx.fill(edge[1]);
+  // The water, shallow at the edge and deepening toward the middle.
+  const water = new Path2D();
+  traceOutline(water, ring);
+  ctx.fillStyle = '#93c9cd';
+  ctx.fill(water);
+  ctx.clip(water);
+  ctx.fillStyle = 'rgba(58,142,186,0.17)';
+  for (let d = 4; d <= 52; d += 5) ctx.fill(outlinePath(areaOutline(a, -d, d * 0.28, 1700)));
+  // A few quiet ripples where the light catches.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const wx = s.x + (hash2(i, 1, 77) - 0.5) * s.rx * 1.2;
+    const wy = s.y + (hash2(i, 2, 77) - 0.5) * s.ry * 0.9;
+    const w = 6 + hash2(i, 3, 77) * 12;
+    ctx.beginPath();
+    ctx.moveTo(wx - w, wy);
+    ctx.quadraticCurveTo(wx, wy - 2.5, wx + w, wy);
+    ctx.strokeStyle = `rgba(240,250,252,${0.28 + hash2(i, 4, 77) * 0.3})`;
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+  }
+  // Lily pads in two drifts, in the still water out of the current.
+  const cold = season === 'winter';
+  for (let i = 0; i < 9; i++) {
+    const [cx, cy, sx, sy] = i < 5 ? [-88, 30, 34, 20] : [84, 34, 26, 16];
+    const lx = s.x + cx + (hash2(i, 5, 31) * 2 - 1) * sx;
+    const ly = s.y + cy + (hash2(i, 6, 31) * 2 - 1) * sy;
+    const r = 4.5 + hash2(i, 7, 31) * 4;
+    const turn = hash2(i, 8, 31) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.ellipse(lx, ly, r, r * 0.72, 0, turn, turn + Math.PI * 1.75);
+    ctx.closePath();
+    ctx.fillStyle = cold ? '#86924f' : '#5f9e3f';
+    ctx.fill();
+    if (!cold && i % 3 === 0) {
+      ctx.beginPath();
+      ctx.arc(lx + 1.5, ly - 1.5, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffb7d0';
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  ctx.save();
+  // A few stones settled into the bank, where the creek drops them.
+  for (const [ang, r] of [[-2.32, 7], [-2.2, 4.5], [-2.45, 3.5], [-0.12, 6], [0.04, 4], [1.72, 5.5], [1.83, 3.5]] as const) {
+    const [x, y] = bank(ang, 5);
+    ctx.beginPath();
+    ctx.ellipse(x + 1, y + 2, r + 1, r * 0.6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(60,46,24,0.3)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.66, 0.1, 0, Math.PI * 2);
+    ctx.fillStyle = '#b3a996';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.25, y - r * 0.22, r * 0.5, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fill();
+  }
+  // Reeds and cattails, back row first.
+  const reeds = REED_BEDS.flatMap((bed, b) =>
+    Array.from({ length: bed.n }, (_, i) => {
+      const [x, y] = bank(bed.at + (hash2(i, b, 33) * 2 - 1) * bed.spread, -4 + hash2(i, b, 34) * 13);
+      return { x, y, h: 11 + hash2(i, b, 35) * 13, lean: (hash2(i, b, 36) - 0.5) * 7, tail: hash2(i, b, 37) > 0.62, v: hash2(i, b, 38) };
+    }),
+  ).sort((p, q) => p.y - q.y);
+  ctx.lineCap = 'round';
+  for (const q of reeds) {
+    ctx.strokeStyle = cold ? (q.v > 0.5 ? '#a8925a' : '#8a7c48') : q.v > 0.5 ? '#6c9a40' : '#4f7d32';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(q.x, q.y);
+    ctx.quadraticCurveTo(q.x, q.y - q.h * 0.6, q.x + q.lean, q.y - q.h);
+    ctx.moveTo(q.x + 2, q.y);
+    ctx.quadraticCurveTo(q.x + 3, q.y - q.h * 0.4, q.x + 5 + q.lean * 0.4, q.y - q.h * 0.66);
+    ctx.stroke();
+    if (q.tail) {
+      ctx.strokeStyle = '#7a4e2c';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(q.x + q.lean * 0.94, q.y - q.h + 1);
+      ctx.lineTo(q.x + q.lean, q.y - q.h - 4.5);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
 
-  areaPath(ctx, a);
+/** Buffalo Gap Rd: dusty shoulders, white edge lines, dashed yellow centre line. */
+function drawHighway(ctx: Ctx, a: AreaDef, x0: number, y0: number, size: number): void {
+  const s = a.shape;
+  if (s.type !== 'rect' || s.x - 30 > x0 + size || s.x + s.w + 30 < x0) return;
+  // Gravel thrown up along both sides, over the edge of the grass.
+  for (const [reach, col] of [[22, 'rgba(206,186,140,0.35)'], [11, 'rgba(216,200,160,0.8)']] as const) {
+    ctx.beginPath();
+    for (let y = y0 - 16; y <= y0 + size + 16; y += 8) ctx.lineTo(s.x - reach - 7 * noise2(y / 34, 1, 74 + reach), y);
+    for (let y = y0 + size + 16; y >= y0 - 16; y -= 8) ctx.lineTo(s.x + s.w + reach + 7 * noise2(y / 34, 2, 74 + reach), y);
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+  ctx.fillStyle = areaFill('asphalt');
+  ctx.fillRect(s.x, y0, s.w, size);
+  ctx.fillStyle = '#d8cfae';
+  ctx.fillRect(s.x, y0, 10, size);
+  ctx.fillRect(s.x + s.w - 10, y0, 10, size);
+  ctx.fillStyle = '#f4f1e8';
+  ctx.fillRect(s.x + 14, y0, 3, size);
+  ctx.fillRect(s.x + s.w - 17, y0, 3, size);
+  ctx.fillStyle = '#f2c53d';
+  const cx = s.x + s.w / 2;
+  for (let y = Math.floor(y0 / 60) * 60; y < y0 + size; y += 60) ctx.fillRect(cx - 2, y, 4, 32);
+  for (let gy = Math.floor(y0 / 12); gy < Math.ceil((y0 + size) / 12); gy++) {
+    for (let gx = Math.floor(s.x / 12); gx < Math.ceil((s.x + s.w) / 12); gx++) {
+      const h = hash2(gx, gy, 71);
+      if (h < 0.75) continue;
+      ctx.fillStyle = h > 0.9 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(gx * 12 + hash2(gx, gy, 72) * 12, gy * 12 + hash2(gx, gy, 73) * 12, 2, 2);
+    }
+  }
+}
+
+function drawArea(ctx: Ctx, a: AreaDef, edge: Path2D[], x0: number, y0: number, size: number): void {
+  const s = a.shape;
+  ctx.save();
+  // Outer edges first, each fainter than the ground it surrounds, so the change comes on gradually.
   ctx.fillStyle = areaFill(a.kind);
-  ctx.fill();
-  ctx.clip();
+  fadeOf(edgeOf(a).feather).forEach((alpha, i) => {
+    ctx.globalAlpha = alpha;
+    ctx.fill(edge[i]);
+  });
+  ctx.globalAlpha = 1;
+  ctx.clip(edge[Math.ceil(edge.length / 2)]);
 
-  if (a.kind === 'sand' && s.type === 'rect') {
+  if (a.kind === 'sand' && s.type === 'rect' && s.w > 300) {
     // Raked arena: soft border, rake arcs, hoof... well, paw prints.
-    ctx.strokeStyle = C.sandDark;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(s.x, s.y, s.w, s.h);
+    ctx.strokeStyle = 'rgba(207,174,111,0.45)';
+    for (const w of [26, 12]) {
+      ctx.lineWidth = w;
+      ctx.stroke(edge[edge.length - 1]);
+    }
     ctx.strokeStyle = 'rgba(255,248,225,0.6)';
     ctx.lineWidth = 1.6;
     for (let y = s.y + 40; y < s.y + s.h; y += 34) {
@@ -590,25 +833,6 @@ function drawArea(ctx: Ctx, a: AreaDef, x0: number, y0: number, size: number): v
         if (h < 0.6) continue;
         ctx.fillStyle = h > 0.85 ? 'rgba(160,120,60,0.35)' : 'rgba(255,250,230,0.6)';
         ctx.fillRect(gx * 14 + hash2(gx, gy, 22) * 14, gy * 14 + hash2(gx, gy, 23) * 14, 1.6, 1.6);
-      }
-    }
-  } else if (a.kind === 'asphalt' && s.type === 'rect') {
-    // Buffalo Gap Rd: shoulders, white edge lines, dashed yellow centre line.
-    ctx.fillStyle = '#d8cfae';
-    ctx.fillRect(s.x, s.y, 10, s.h);
-    ctx.fillRect(s.x + s.w - 10, s.y, 10, s.h);
-    ctx.fillStyle = '#f4f1e8';
-    ctx.fillRect(s.x + 14, s.y, 3, s.h);
-    ctx.fillRect(s.x + s.w - 17, s.y, 3, s.h);
-    ctx.fillStyle = '#f2c53d';
-    const cx = s.x + s.w / 2;
-    for (let y = Math.floor(y0 / 60) * 60; y < y0 + size; y += 60) ctx.fillRect(cx - 2, y, 4, 32);
-    for (let gy = Math.floor(y0 / 12); gy < Math.ceil((y0 + size) / 12); gy++) {
-      for (let gx = Math.floor(s.x / 12); gx < Math.ceil((s.x + s.w) / 12); gx++) {
-        const h = hash2(gx, gy, 71);
-        if (h < 0.75) continue;
-        ctx.fillStyle = h > 0.9 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
-        ctx.fillRect(gx * 12 + hash2(gx, gy, 72) * 12, gy * 12 + hash2(gx, gy, 73) * 12, 2, 2);
       }
     }
   } else if (a.kind === 'clay') {
@@ -690,12 +914,6 @@ function drawArea(ctx: Ctx, a: AreaDef, x0: number, y0: number, size: number): v
     ctx.fillRect(x0, y0, size, size);
   }
   ctx.restore();
-  if (a.kind !== 'meadow' && a.kind !== 'woods' && a.kind !== 'lawn') {
-    areaPath(ctx, a);
-    ctx.strokeStyle = 'rgba(90,70,40,0.25)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
 }
 
 function paw(ctx: Ctx, x: number, y: number): void {
