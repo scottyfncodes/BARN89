@@ -545,7 +545,7 @@ async function seasons() {
   const { page, ctx, errors } = await newPage(devices['iPhone 13']);
   await page.goto(`${BASE}?date=2026-12-24T19:00`);
   await page.waitForTimeout(600);
-  check('the tag says Merry Christmas in December', (await page.textContent('#gift-title')) === 'Merry Christmas');
+  check('the tag says Merry Christmas in December', (await page.textContent('#gift-title')) === 'Merry Christmas!');
   await unwrap(page, 0);
   await tap(page, '#play-btn');
   await page.waitForTimeout(500);
@@ -816,7 +816,7 @@ async function landscape() {
   await page.goto(`${BASE}?date=2026-07-04T10:00`);
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${OUT}/l-gift.png` });
-  check('landscape: the tag drops the Christmas greeting out of season', (await visible(page, '#gift')) && (await page.textContent('#gift-title')) !== 'Merry Christmas');
+  check('landscape: the tag drops the Christmas greeting out of season', (await visible(page, '#gift')) && (await page.textContent('#gift-title')) !== 'Merry Christmas!');
   await unwrap(page, 1);
   await page.screenshot({ path: `${OUT}/l-title.png` });
   const fits = await page.evaluate(() => {
