@@ -1,0 +1,7 @@
+{
+  "public/*": {
+    "license": "LicenseRef-Project-Owned",
+    "attribution": "Made for Barn 89. All rights reserved by the family.",
+    "first_party": true
+  }
+}
