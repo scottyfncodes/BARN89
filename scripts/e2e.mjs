@@ -3,7 +3,7 @@
 // Starts `vite preview` on the built app, drives it with Playwright (touch-enabled iPhone
 // profiles), and saves screenshots to test-results/.
 // If Playwright can't find its own Chromium, point PW_CHROMIUM at one.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
 
@@ -770,6 +770,26 @@ async function offline() {
   await tap(page, '#play-btn');
   await page.waitForTimeout(500);
   check('offline: the homestead plays', await b89(page, () => window.__b89.mode === 'hub'));
+  // A new version comes out while the game is open: the title offers it, and one tap brings it in.
+  await ctx.setOffline(false);
+  const built = readFileSync('dist/sw.js', 'utf8');
+  try {
+    writeFileSync('dist/sw.js', built.replace(/const VERSION = "[^"]+"/, 'const VERSION = "next"'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForFunction(() => !document.getElementById('update-btn').hidden, null, { timeout: 8000 });
+    check('update: nothing pops up in the middle of play', !(await visible(page, '#update-btn')) && (await b89(page, () => window.__b89.mode)) === 'hub');
+    await page.evaluate(() => document.getElementById('menu-title').click());
+    await page.waitForTimeout(300);
+    check('update: the title offers the new version', await visible(page, '#update-btn'));
+    await page.screenshot({ path: `${OUT}/p-update.png` });
+    await Promise.all([page.waitForEvent('load'), tap(page, '#update-btn')]);
+    await page.waitForTimeout(500);
+    const kept = await page.evaluate(() => caches.keys());
+    check('update: one tap switches to it', kept.join() === 'barn89-next' && !(await visible(page, '#update-btn')), kept.join());
+    check('update: progress is kept', await b89(page, () => window.__b89.store.data.seen.includes('gift')));
+  } finally {
+    writeFileSync('dist/sw.js', built);
+  }
   check('offline: no console errors', errors.filter((e) => !/net::ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e)).length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }
@@ -910,6 +930,15 @@ async function landscape() {
     return head.top >= 0 && head.bottom <= r.top + 1 && r.bottom <= window.innerHeight + 1;
   });
   check('landscape: the title lettering and buttons fit', fits);
+  const roomy = await page.evaluate(() => {
+    const b = document.getElementById('update-btn');
+    b.hidden = false;
+    const head = document.querySelector('#title .title-head').getBoundingClientRect();
+    const r = document.querySelector('#title-controls').getBoundingClientRect();
+    b.hidden = true;
+    return head.bottom <= r.top + 1 && r.bottom <= window.innerHeight + 1;
+  });
+  check('landscape: the title still fits with the update button', roomy);
   await page.click('#play-btn');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/l-hub.png` });

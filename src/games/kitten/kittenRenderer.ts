@@ -138,14 +138,14 @@ export class Renderer extends WorldView {
         }
         items.push({ y: py, draw: () => drawPlayer(ctx, false) });
       },
-      ghosts: (ctx, v) => {
+      ghosts: (ctx, v, hidden) => {
         for (const kt of g.kittens) {
           if (kt.penned) continue;
           const q = kittenPos.get(kt.id)!;
-          if (q.x < v.x0 || q.x > v.x1 || q.y < v.y0 || q.y > v.y1) continue;
-          drawKittenFigure(ctx, { ...kittenLook(kt, q.x, q.y, clock), ring: null, ghost: true });
+          if (q.x < v.x0 || q.x > v.x1 || q.y < v.y0 || q.y > v.y1 || !hidden(q.x, q.y, 22)) continue;
+          this.seeThrough(ctx, q.x, q.y, 0.35, (c) => drawKittenFigure(c, { ...kittenLook(kt, q.x, q.y, clock), ring: null, ghost: true }));
         }
-        drawPlayer(ctx, true);
+        if (hidden(px, py, 64)) this.seeThrough(ctx, px, py, 0.5, (c) => drawPlayer(c, true));
       },
       overlay: (ctx) => {
         for (const t of g.treats) {

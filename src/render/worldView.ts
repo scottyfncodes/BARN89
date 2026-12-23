@@ -7,10 +7,12 @@ import type { BuildingDef, PropDef, RanchMap, TreeDef } from '../world/mapTypes'
 import { drawChicken, drawDonkey } from './animals';
 import { heartPath, star } from './characters';
 import { drawPiece } from './furniture';
+import { isHidden, type Cover } from './occlusion';
+import { makeCanvas } from './paint';
 import { C } from './palette';
 import { BuildingSprites, drawBuilding, fixtures, lightWindows } from './buildings';
 import { drawTree, GrassSprites, treeCanopy, TreeSprites, type GrassClump } from './foliage';
-import { drawPorchFlag, drawPumpkin, festoonBulbs, propIsFlat, FenceSprites, PropSprites, splitFence, type FencePiece } from './sprites';
+import { drawPorchFlag, drawPumpkin, festoonBulbs, propCover, propIsFlat, FenceSprites, PropSprites, splitFence, type FencePiece } from './sprites';
 import { grassClumps, LightMap, setSun, ShadowSheet, sunFrom, type Casters, type Lamp } from './sunlight';
 import { GROUND, openGrass, TerrainTiles, TILE } from './terrain';
 import type { SeasonName } from '../content/seasons';
@@ -67,8 +69,8 @@ export interface FrameSpec {
   focus: { x: number; y: number } | null;
   ground?: (ctx: Ctx, v: Box) => void;
   actors?: (items: DrawItem[], v: Box) => void;
-  /** Faint see-through pass for characters hidden behind trees and roofs. */
-  ghosts?: (ctx: Ctx, v: Box) => void;
+  /** Characters behind trees, roofs and the like, shown faintly through them (see seeThrough). Only for whoever `hidden` says is out of sight. */
+  ghosts?: (ctx: Ctx, v: Box, hidden: (x: number, y: number, tall: number) => boolean) => void;
   overlay?: (ctx: Ctx, v: Box) => void;
   screen?: (ctx: Ctx, left: number, top: number, zoom: number) => void;
 }
@@ -160,6 +162,7 @@ export class WorldView {
   private lightMap = new LightMap();
   private casters: Casters = { trees: [], buildings: [], props: [], fences: [] };
   private lamps: Lamp[] = [];
+  private sheet: { c: HTMLCanvasElement; ctx: Ctx } | null = null;
   private statics: Static[] = [];
   protected particles: Particle[] = [];
   cam = { x: 0, y: 0, zoom: 1 };
@@ -548,11 +551,13 @@ export class WorldView {
     const inView = (b: Box) => b.x1 >= v.x0 && b.x0 <= v.x1 && b.y1 >= v.y0 && b.y0 <= v.y1;
     const f = spec.focus;
     const lamps = this.skyLook().lamps;
+    const covers: Cover[] = [];
     for (const s of this.statics) {
       if (!inView(s.box)) continue;
       if (s.type === 'tree') {
         const t = s.t;
         const behind = !!f && f.y < t.y && f.y > s.box.y0 + 10 && f.x > s.box.x0 + 10 && f.x < s.box.x1 - 10;
+        covers.push({ x0: s.box.x0 + 10, x1: s.box.x1 - 10, y0: s.box.y0 + 10, foot: t.y });
         const sway = Math.sin(clock * 0.8 + t.seed) * 0.015;
         items.push({ y: s.y, draw: () => drawTree(ctx, this.trees, t, behind ? 0.5 : 1, sway, white) });
       } else if (s.type === 'grass') {
@@ -564,6 +569,7 @@ export class WorldView {
       } else if (s.type === 'building') {
         const b = s.b;
         const behind = !!f && f.y < b.y + b.h && f.y > s.box.y0 && f.x > b.x - 10 && f.x < b.x + b.w + 10;
+        covers.push({ x0: b.x - 10, x1: b.x + b.w + 10, y0: s.box.y0, foot: b.y + b.h });
         items.push({
           y: s.y,
           draw: () => {
@@ -574,13 +580,16 @@ export class WorldView {
         });
       } else if (s.type === 'prop') {
         const pr = s.p;
+        const cover = propCover(pr);
+        if (cover) covers.push(cover);
+        const over = pr.kind === 'treehouse' && !!f && !!cover && isHidden([cover], f.x, f.y, 0);
         items.push({
           y: s.y,
           draw: () => {
             // The half-painted cabinet, once it's been finished, is drawn the way it was painted.
             const done = pr.kind === 'cabinet' ? this.decor.restored?.cabinet : undefined;
             if (done) drawPiece(ctx, pieceDef('cabinet'), done, pr.x, pr.y, PIECE_SCALE);
-            else this.props.draw(ctx, pr, clock, white);
+            else this.props.draw(ctx, pr, clock, white, over ? 0.5 : 1);
             if (pr.kind === 'venueSign' && this.decor.sign) drawSignNote(ctx, pr.x, pr.y, this.decor.sign);
           },
         });
@@ -611,10 +620,7 @@ export class WorldView {
 
     // 4. X-ray pass, overlay, particles, cloud shadows.
     if (spec.ghosts) {
-      ctx.save();
-      ctx.globalAlpha = 0.28;
-      spec.ghosts(ctx, v);
-      ctx.restore();
+      spec.ghosts(ctx, v, (x, y, tall) => isHidden(covers, x, y, tall));
     }
     spec.overlay?.(ctx, v);
     this.drawParticles(ctx, false);
@@ -633,6 +639,33 @@ export class WorldView {
     vg.addColorStop(1, 'rgba(44,26,30,0.26)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, this.vw, this.vh);
+  }
+
+  /**
+   * Draws a character standing at (x, y) faintly, as one picture: painted whole on a sheet of its
+   * own first, so a rider doesn't show through the ride or an arm through a coat.
+   */
+  protected seeThrough(ctx: Ctx, x: number, y: number, alpha: number, draw: (ctx: Ctx) => void): void {
+    const m = ctx.getTransform();
+    const w = Math.ceil(200 * m.a);
+    const h = Math.ceil(180 * m.d);
+    const sheet = (this.sheet ??= makeCanvas(w, h));
+    if (sheet.c.width !== w || sheet.c.height !== h) {
+      sheet.c.width = w;
+      sheet.c.height = h;
+    }
+    // Lined up to whole pixels, so it lands exactly over the character.
+    const left = Math.round((x - 100) * m.a + m.e);
+    const top = Math.round((y - 150) * m.d + m.f);
+    sheet.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    sheet.ctx.clearRect(0, 0, w, h);
+    sheet.ctx.setTransform(m.a, 0, 0, m.d, m.e - left, m.f - top);
+    draw(sheet.ctx);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sheet.c, left, top);
+    ctx.restore();
   }
 
   /* -------------------------------------------------------------------------------------- */
@@ -1072,16 +1105,30 @@ export class WorldView {
           ctx.fillRect(-q.size, -q.size * 0.35, q.size * 2, q.size * 0.7);
           break;
         case 'note': {
-          // An eighth note; size 3.2 is the small one.
+          // An eighth note, or a beamed pair: ink on a thin paper edge, so it reads on sand, leaves and roofs alike.
           const k = q.size / 3.2;
-          const nx = q.x + Math.sin((q.max - q.life) * 4 + (q.rot ?? 0)) * 3;
-          ctx.globalAlpha = f;
-          ctx.fillStyle = q.color;
-          ctx.beginPath();
-          ctx.ellipse(nx, q.y, 3.2 * k, 2.4 * k, -0.4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillRect(nx + 2 * k, q.y - 11 * k, 1.6 * k, 11 * k);
-          ctx.fillRect(nx + 2 * k, q.y - 11 * k, 5 * k, 2 * k);
+          const pair = (q.rot ?? 0) > 3;
+          ctx.globalAlpha = Math.min(1, f * 2.5, (q.max - q.life) * 5);
+          ctx.translate(q.x + Math.sin((q.max - q.life) * 3 + (q.rot ?? 0)) * 3, q.y);
+          ctx.rotate(Math.sin((q.max - q.life) * 2.4 + (q.rot ?? 0)) * 0.16);
+          ctx.scale(k, k);
+          ctx.lineJoin = ctx.lineCap = 'round';
+          const heads = new Path2D();
+          heads.ellipse(0, 0, 2.5, 1.8, -0.4, 0, Math.PI * 2);
+          const stems = new Path2D('M2.2 -.6V-9.5');
+          if (pair) {
+            heads.ellipse(7, -1, 2.5, 1.8, -0.4, 0, Math.PI * 2);
+            stems.addPath(new Path2D('M9.2 -1.6V-10.5'));
+            heads.addPath(new Path2D('M1.8 -9.9L9.6 -10.9V-8.9L1.8 -7.9Z'));
+          } else heads.addPath(new Path2D('M2 -9.8C2.6 -7.4 6.4 -7 5.6 -3.2C5.2 -5.2 3.6 -5.6 2 -6Z'));
+          ctx.strokeStyle = 'rgba(255, 248, 233, 0.9)';
+          ctx.lineWidth = 2.6;
+          ctx.stroke(stems);
+          ctx.stroke(heads);
+          ctx.strokeStyle = ctx.fillStyle = q.color;
+          ctx.lineWidth = 0.9;
+          ctx.stroke(stems);
+          ctx.fill(heads);
           break;
         }
         case 'ring': {

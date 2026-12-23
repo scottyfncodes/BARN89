@@ -2831,26 +2831,55 @@ function tick(now: number): void {
 // --- Keeping it: offline play and saved progress ----------------------------------------------
 const launchedAt = performance.now();
 
+/** The title screen's "New version ready" button. Never shown mid-game: it waits on the title. */
+function offerUpdate(reg: ServiceWorkerRegistration): void {
+  const b = $<HTMLButtonElement>('update-btn');
+  if (!b.hidden) return;
+  show(b, true);
+  b.addEventListener('click', () => {
+    sfx.click();
+    b.disabled = true;
+    b.textContent = 'Updating';
+    // No worker waiting: it has already taken over, and only the page is behind.
+    if (!reg.waiting) return location.reload();
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+    reg.waiting.postMessage('barn89:update');
+  });
+}
+
 /**
  * Production builds keep themselves for offline play (src/sw.js). A new version downloads in the
- * background and waits; it is switched in here, at launch, while nothing has been played yet. If
- * the switch comes too late to be part of the launch, it is left for next time.
+ * background and waits; it is switched in here, at launch, while nothing has been played yet. One
+ * that arrives later is offered on the title screen, or left for the next launch.
  */
 async function keepOffline(): Promise<void> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
   try {
-    const reg = await navigator.serviceWorker.register('./sw.js');
-    const waiting = reg.waiting;
-    if (waiting && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.addEventListener(
+    const updating = !!sw.controller;
+    const reg = await sw.register('./sw.js');
+    reg.addEventListener('updatefound', () => {
+      const next = reg.installing;
+      next?.addEventListener('statechange', () => {
+        if (next.state === 'installed' && sw.controller) offerUpdate(reg);
+      });
+    });
+    const look = () => void reg.update().catch(() => undefined);
+    if (reg.waiting && updating) {
+      sw.addEventListener(
         'controllerchange',
         () => {
           if (performance.now() - launchedAt < 8000 && mode === 'title' && (!stack.length || top() === 'gift')) location.reload();
+          else offerUpdate(reg);
         },
         { once: true },
       );
-      waiting.postMessage('barn89:update');
-    } else void reg.update().catch(() => undefined);
+      reg.waiting.postMessage('barn89:update');
+    } else look();
+    // Phones often bring the game back from the background rather than launching it again.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') look();
+    });
   } catch {
     // No worker (private browsing, an old browser): the game still runs, it just needs a signal.
   }

@@ -4,6 +4,7 @@ import type { FenceStyle, PropDef } from '../world/mapTypes';
 import { blobPoints } from '../world/organic';
 import { heartPath, star } from './characters';
 import { leafMass, oldTrunk, type Sprite } from './foliage';
+import type { Cover } from './occlusion';
 import { formLight, leafDab, makeCanvas, ramp } from './paint';
 import { C } from './palette';
 import { traceOutline } from './terrain';
@@ -208,6 +209,14 @@ const ROUND = new Set<PropDef['kind']>(['roundBale', 'barrel', 'rock', 'trampoli
 /** How tall the taller props stand, for the light to fall across the whole of them. */
 const TALL: Partial<Record<PropDef['kind'], number>> = { treehouse: 190, festoon: 78, venueSign: 72, well: 64, scarecrow: 58, tackle: 60, basketball: 90, volleyNet: 60, fingerpost: 66 };
 
+/** The part of a standing prop that can hide someone, or null for the ones you see straight through. */
+export function propCover(p: PropDef): Cover | null {
+  if (p.kind === 'festoon' || p.kind === 'volleyNet' || p.kind === 'clothesline') return null;
+  const tall = TALL[p.kind] ?? Math.max(24, (p.w ?? 34) * 0.7);
+  const half = p.kind === 'treehouse' ? 68 : ROUND.has(p.kind) ? (p.w ?? 34) : (p.w ?? 34) / 2;
+  return { x0: p.x - half, x1: p.x + half, y0: p.y - tall, foot: p.y };
+}
+
 /** Everything set down around the place that keeps still: painted once, given form by the light, stamped after that. */
 export class PropSprites {
   private sprites = new Map<PropDef, Sprite>();
@@ -263,14 +272,16 @@ export class PropSprites {
     return s;
   }
 
-  draw(ctx: Ctx, p: PropDef, clock: number, snow = 0): void {
+  draw(ctx: Ctx, p: PropDef, clock: number, snow = 0, alpha = 1): void {
     const s = this.get(p);
     if (!s) return drawProp(ctx, p, clock);
-    ctx.drawImage(s.canvas, p.x - s.ax, p.y - s.ay, s.w, s.h);
-    if (snow < 0.35) return;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, snow);
-    ctx.drawImage(this.cap(p, s), p.x - s.ax, p.y - s.ay, s.w, s.h);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(s.canvas, p.x - s.ax, p.y - s.ay, s.w, s.h);
+    if (snow >= 0.35) {
+      ctx.globalAlpha = alpha * Math.min(1, snow);
+      ctx.drawImage(this.cap(p, s), p.x - s.ax, p.y - s.ay, s.w, s.h);
+    }
     ctx.restore();
   }
 

@@ -280,13 +280,13 @@ export class HubView extends WorldView {
     s.v += -s.a * 9 * dt;
     s.v *= Math.exp(-dt * 0.6);
     s.a += s.v * dt;
-    // Grandpa humming: a note drifts up off him now and then.
+    // Grandpa humming: a note drifts up off him now and then (not while he is talking).
     const hum = h.hummer();
     this.humT -= dt;
-    if (hum && this.humT <= 0) {
-      this.humT = 0.35 + Math.random() * 0.3;
+    if (hum && !h.grandpaSays && this.humT <= 0) {
+      this.humT = 1.1 + Math.random() * 0.8;
       const tall = 64 * FAMILY.grandpa.look.scale;
-      this.push({ kind: 'note', x: hum.x + 8 + Math.random() * 6, y: hum.y - tall - 4, vx: 8 + Math.random() * 10, vy: -24, life: 2, max: 2, size: 5.6, color: '#3b2a20', rot: Math.random() * 6 });
+      this.push({ kind: 'note', x: hum.x + 8 + Math.random() * 6, y: hum.y - tall - 4, vx: 8 + Math.random() * 10, vy: -20, life: 2, max: 2, size: 3.4, color: '#3b2a20', rot: Math.random() * 6 });
     }
     // His chihuahuas, beside themselves to see him.
     if (h.explorer === 'grandpa') {
@@ -321,12 +321,6 @@ export class HubView extends WorldView {
     const bike = BIKES[h.explorer];
     const pedalling = riding === 'bike';
     const drawMe = (ctx: Ctx, ghost: boolean) => {
-      // Seen through a tree or a roof, a ride shows as itself (a see-through rider would show through its body).
-      if (ghost && riding) {
-        drawRide(ctx, riding, px, py - air, p.faceX, false, spin, bike);
-        drawRide(ctx, riding, px, py - air, p.faceX, true, spin, bike);
-        return;
-      }
       if (air > 0 && !ghost) {
         ctx.beginPath();
         ctx.ellipse(px, py + 1, 24 - air * 0.25, 4.5, 0, 0, Math.PI * 2);
@@ -334,7 +328,7 @@ export class HubView extends WorldView {
         ctx.fill();
       }
       // On a ride: aboard, hands on the bars (or the wheel), wheels turning.
-      if (riding && !ghost) drawRide(ctx, riding, px, py - air, p.faceX, false, spin, bike);
+      if (riding) drawRide(ctx, riding, px, py - air, p.faceX, false, spin, bike);
       if (lift > 0 && !ghost) {
         ctx.beginPath();
         ctx.ellipse(px, py - TRAMPOLINE.mat, 11 - (lift - TRAMPOLINE.mat) * 0.08, 3.5, 0, 0, Math.PI * 2);
@@ -365,7 +359,7 @@ export class HubView extends WorldView {
         ghost: ghost || !!riding || lift > 0,
       });
       if (flip) ctx.restore();
-      if (riding && !ghost) drawRide(ctx, riding, px, py - air, p.faceX, true, spin, bike);
+      if (riding) drawRide(ctx, riding, px, py - air, p.faceX, true, spin, bike);
     };
     const m = h.mission;
 
@@ -896,8 +890,8 @@ export class HubView extends WorldView {
           });
         }
       },
-      ghosts: (ctx) => {
-        if (!h.family.moto?.player) drawMe(ctx, true);
+      ghosts: (ctx, _v, hidden) => {
+        if (!h.family.moto?.player && hidden(px, py, 64 * me.scale)) this.seeThrough(ctx, px, py, 0.5, (g) => drawMe(g, true));
       },
       overlay: (ctx, v) => {
         this.chimneys ??= h.map.buildings.map(chimneyTop).filter((c): c is { x: number; y: number } => !!c);
