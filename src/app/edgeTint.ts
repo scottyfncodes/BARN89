@@ -17,7 +17,6 @@ const SAMPLES = 8;
  */
 export class EdgeTint {
   private readonly small = document.createElement('canvas');
-  private readonly app = document.getElementById('app')!;
   private readonly meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   private wait = 0;
   private from: HTMLCanvasElement | null = null;
@@ -57,11 +56,8 @@ export class EdgeTint {
       }
     }
     this.meta?.setAttribute('content', color);
-    document.documentElement.style.backgroundColor = color;
-    // The game fades into the strip (html.strip in style.css).
+    // The page, the app and the title screen are all backed with it (style.css): newer Safari ignores
+    // the theme color and takes the color of whatever touches the edge.
     document.documentElement.style.setProperty('--edge', color);
-    document.body.style.backgroundColor = color;
-    // Newer Safari ignores the theme color and looks for a fixed element touching the top edge.
-    this.app.style.backgroundColor = color;
   }
 }

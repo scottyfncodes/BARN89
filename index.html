@@ -10,7 +10,7 @@
         try { c = localStorage.getItem('barn89.edge'); } catch (e) { /* private browsing */ }
         if (!/^#[0-9a-f]{6}$/.test(c || '')) c = '#aea67d';
         document.write('<meta name="theme-color" content="' + c + '">');
-        document.documentElement.style.backgroundColor = c;
+        document.documentElement.style.setProperty('--edge', c);
       })();
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
