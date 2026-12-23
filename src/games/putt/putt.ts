@@ -71,7 +71,7 @@ export const PUTT_ROUNDS: PuttRound[] = [
       { name: 'Straight Shot', par: 2, tee: { x: 160, y: 410 }, cup: { x: 160, y: 90 }, outline: rect(60, 40, 260, 450), patches: [{ kind: 'sand', x: 205, y: 250, rx: 30, ry: 44 }] },
       {
         name: 'The Dogleg',
-        par: 3,
+        par: 2,
         tee: { x: 95, y: 410 },
         cup: { x: 240, y: 112 },
         outline: [
@@ -86,7 +86,7 @@ export const PUTT_ROUNDS: PuttRound[] = [
       },
       {
         name: 'Doggie Door',
-        par: 3,
+        par: 2,
         tee: { x: 160, y: 415 },
         cup: { x: 160, y: 85 },
         outline: rect(40, 40, 280, 455),
@@ -104,7 +104,7 @@ export const PUTT_ROUNDS: PuttRound[] = [
     holes: [
       {
         name: 'Hay Day',
-        par: 3,
+        par: 2,
         tee: { x: 160, y: 415 },
         cup: { x: 160, y: 78 },
         outline: rect(40, 40, 280, 455),
@@ -116,7 +116,7 @@ export const PUTT_ROUNDS: PuttRound[] = [
       },
       {
         name: 'Donkey Crossing',
-        par: 3,
+        par: 2,
         tee: { x: 90, y: 415 },
         cup: { x: 232, y: 92 },
         outline: rect(40, 40, 280, 455),
@@ -125,7 +125,7 @@ export const PUTT_ROUNDS: PuttRound[] = [
       },
       {
         name: 'Barnyard Zigzag',
-        par: 4,
+        par: 3,
         tee: { x: 78, y: 420 },
         cup: { x: 238, y: 82 },
         outline: rect(40, 40, 280, 455),
@@ -170,6 +170,11 @@ export interface PuttResult {
 }
 
 type Phase = 'intro' | 'aim' | 'rolling' | 'sunk' | 'celebrating' | 'complete';
+
+/** Under par for three (it takes a birdie somewhere), a stroke over for two; finishing is one. */
+export function puttStars(strokes: number, par: number): number {
+  return strokes < par ? 3 : strokes <= par + 1 ? 2 : 1;
+}
 
 export function moverPos(m: Mover, t: number): Pt & { vx: number; vy: number } {
   // Ease in and out at each end, like an animal ambling across.
@@ -409,11 +414,9 @@ export class PuttGame {
     const strokes = this.card.reduce((n, s) => n + s, 0);
     const par = this.par;
     const aces = this.card.filter((s) => s === 1).length;
-    // Under par for three: it takes a birdie somewhere.
-    const stars = strokes < par ? 3 : strokes <= par + 1 ? 2 : 1;
     this.result = {
-      stars,
-      score: Math.max(0, 1000 + (par - strokes) * 120 + aces * 250),
+      stars: puttStars(strokes, par),
+      score: Math.max(0, 2200 - strokes * 120 + aces * 250),
       strokes,
       par,
       aces,

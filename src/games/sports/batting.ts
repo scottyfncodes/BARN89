@@ -10,7 +10,7 @@ export interface BattingRound {
   id: string;
   name: string;
   pitches: number;
-  /** Chance of a fastball and of a changeup; the rest are lobs. */
+  /** Share of fastballs and of changeups; the rest are lobs. The same set every time, in a different order. */
   mix: [number, number];
   /** Multiplies how long every pitch takes to arrive (under 1 is quicker). */
   pace: number;
@@ -81,6 +81,7 @@ export class BattingGame {
   longest = 0;
   last: { grade: Grade; feet: number; late: boolean } | null = null;
   result: BattingResult | null = null;
+  private deck: PitchKind[] = [];
   private wait = 0;
   private rng: Rng;
   private events: BattingEvent[] = [];
@@ -90,8 +91,16 @@ export class BattingGame {
     this.reset();
   }
 
-  reset(): void {
-    this.rng = new Rng(this.round.seed);
+  reset(seed = this.round.seed): void {
+    this.rng = new Rng(seed);
+    const { pitches, mix } = this.round;
+    const fast = Math.round(pitches * mix[0]);
+    const change = Math.round(pitches * mix[1]);
+    this.deck = Array.from({ length: pitches }, (_, i) => (i < fast ? 'fast' : i < fast + change ? 'change' : 'lob'));
+    for (let i = pitches - 1; i > 0; i--) {
+      const j = this.rng.int(0, i + 1);
+      [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
+    }
     this.pitch = 0;
     this.bases = this.homers = this.hits = this.streak = this.bestStreak = this.longest = 0;
     this.last = null;
@@ -120,8 +129,7 @@ export class BattingGame {
     this.phase = 'windup';
     this.wait = this.rng.range(1.0, 1.6);
     this.swingAt = null;
-    const r = this.rng.next();
-    this.kind = r < this.round.mix[0] ? 'fast' : r < this.round.mix[0] + this.round.mix[1] ? 'change' : 'lob';
+    this.kind = this.deck[this.pitch];
     this.travel = TRAVEL[this.kind] * this.round.pace;
     this.events.push({ type: 'windup' });
   }

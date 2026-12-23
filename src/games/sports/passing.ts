@@ -26,7 +26,7 @@ export const PASSING_ROUNDS: PassingRound[] = [
     plays: [['go', 'curl'], ['out', 'go'], ['slant', 'out'], ['curl', 'post'], ['go', 'slant'], ['post', 'curl'], ['corner', 'go'], ['out', 'post']],
     speed: 96,
     dogs: [{ y: 205, reach: 112, period: 5.2, phase: 0 }],
-    stars: [5, 6, 7],
+    stars: [4, 6, 7],
   },
   {
     id: 'passing-2',
@@ -98,7 +98,8 @@ export type PassingEvent =
   | { type: 'throw' }
   | { type: 'catch'; receiver: number; yards: number; touchdown: boolean; points: number }
   | { type: 'pick'; dog: number }
-  | { type: 'drop' }
+  /** Nobody there: how the ball missed whoever was nearest. */
+  | { type: 'drop'; receiver: number; miss: 'behind' | 'ahead' | 'wide' }
   | { type: 'late' }
   | { type: 'done' };
 
@@ -247,7 +248,7 @@ export class PassingGame {
       return this.settle('pick');
     }
     if (who < 0) {
-      this.events.push({ type: 'drop' });
+      this.events.push({ type: 'drop', ...this.missed() });
       return this.settle('drop');
     }
     const yards = Math.max(1, Math.round((b.y - FIELD.line) / 10));
@@ -259,6 +260,21 @@ export class PassingGame {
     this.longest = Math.max(this.longest, yards);
     this.events.push({ type: 'catch', receiver: who, yards, touchdown, points });
     this.settle('catch');
+  }
+
+  /** Which runner the ball came down nearest, and whether it was behind, ahead of, or to the side of them. */
+  private missed(): { receiver: number; miss: 'behind' | 'ahead' | 'wide' } {
+    const b = this.ball!;
+    const far = this.receivers.map((r) => Math.hypot(r.x - b.x, r.y - b.y));
+    const receiver = far.indexOf(Math.min(...far));
+    const r = this.receivers[receiver];
+    const from = alongRoute(r.route, Math.min(this.run * this.round.speed, routeLength(r.route)) - 6);
+    const l = Math.hypot(r.x - from.x, r.y - from.y) || 1;
+    const ux = (r.x - from.x) / l;
+    const uy = (r.y - from.y) / l;
+    const along = (b.x - r.x) * ux + (b.y - r.y) * uy;
+    const across = Math.abs((b.x - r.x) * -uy + (b.y - r.y) * ux);
+    return { receiver, miss: across > Math.abs(along) ? 'wide' : along < 0 ? 'behind' : 'ahead' };
   }
 
   private settle(what: 'catch' | 'pick' | 'drop' | 'late'): void {

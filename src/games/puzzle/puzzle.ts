@@ -388,12 +388,9 @@ export class PuzzleGame {
     this.load();
   }
 
-  /** Start the current board over (moves so far still count). */
+  /** Start the current board over, count and all: work it out first, then do it clean. */
   retry(): void {
-    if (this.phase !== 'play') return;
-    const m = this.moves;
-    this.load();
-    this.moves = m;
+    if (this.phase === 'play') this.load();
   }
 
   private load(): void {
@@ -468,11 +465,16 @@ export class PuzzleGame {
   }
 }
 
+/** Most moves that still earn two stars. */
+export function twoStarMoves(par: number): number {
+  return Math.ceil(par * 1.25);
+}
+
 /** Stars from moves against par: at par for three, within a quarter again for two. */
 export function scorePuzzles(card: { moves: number; par: number }[], names: string[]): PuzzleResult {
   const moves = card.reduce((n, c) => n + c.moves, 0);
   const par = card.reduce((n, c) => n + c.par, 0);
-  const stars = moves <= par ? 3 : moves <= Math.ceil(par * 1.25) ? 2 : 1;
+  const stars = moves <= par ? 3 : moves <= twoStarMoves(par) ? 2 : 1;
   return {
     stars,
     score: Math.max(100, 2000 - (moves - par) * 60),

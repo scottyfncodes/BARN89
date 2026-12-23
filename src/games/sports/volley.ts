@@ -4,7 +4,8 @@ import { clamp, lerp, Rng } from '../../core/math';
  * Arena Volleyball: one against one on the arena sand. Side view, the net at x = 0, you on the
  * left. You only move; the bump happens by itself when the ball comes down within reach. Where
  * the ball meets you decides where it goes: right overhead is a high, safe return to mid court;
- * out in front of you it goes long and flat; behind you it drops short over the net.
+ * out in front of you it goes long and flat; behind you it drops short over the net. A ball sent
+ * straight back is a free one, and they will jump and smash it, so placing it is the game.
  */
 export interface VolleyRound {
   id: string;
@@ -23,12 +24,14 @@ export interface VolleyRound {
   /** A ball sent straight to them is one they can jump for and hit hard: how often they do, and how fast it comes. */
   oppSpike: number;
   spikeFlight: [number, number];
+  /** Most points you can give away and still get three stars, and two. */
+  allow: [number, number];
   seed: number;
 }
 
 export const VOLLEY_ROUNDS: VolleyRound[] = [
-  { id: 'volley-1', name: 'First to Five', to: 5, oppSpeed: 96, oppReact: 0.26, oppFlight: [0.98, 1.25], oppSlip: 0.09, oppAim: 0.55, oppSpike: 0.5, spikeFlight: [0.8, 0.92], seed: 11 },
-  { id: 'volley-2', name: 'First to Seven', to: 7, oppSpeed: 118, oppReact: 0.18, oppFlight: [0.84, 1.05], oppSlip: 0.04, oppAim: 0.85, oppSpike: 0.9, spikeFlight: [0.64, 0.76], seed: 23 },
+  { id: 'volley-1', name: 'First to Five', to: 5, oppSpeed: 80, oppReact: 0.26, oppFlight: [0.98, 1.25], oppSlip: 0.08, oppAim: 0.55, oppSpike: 0.35, spikeFlight: [0.58, 0.68], allow: [0, 2], seed: 11 },
+  { id: 'volley-2', name: 'First to Seven', to: 7, oppSpeed: 92, oppReact: 0.18, oppFlight: [0.84, 1.05], oppSlip: 0.03, oppAim: 0.85, oppSpike: 0.75, spikeFlight: [0.44, 0.5], allow: [1, 3], seed: 23 },
 ];
 
 export const HALF = 200;
@@ -36,13 +39,15 @@ export const NET_H = 64;
 export const BALL_R = 8;
 /** Ball height when it reaches a player's arms. */
 export const HIT_Y = 48;
-export const REACH = 28;
+export const REACH = 32;
+/** This far off centre is already as long (or as short) as a return goes: the rest of the reach is a margin for error. */
+export const AIM_R = 24;
 const OPP_REACH = 22;
-export const PLAYER_SPEED = 135;
+export const PLAYER_SPEED = 112;
 const HOME = 110;
 /** A ball that lands within this of where they already stand can be spiked, from this high. */
 const SPIKE_R = 30;
-const SPIKE_Y = 86;
+const SPIKE_Y = 108;
 const G = 430;
 
 export type Side = 'you' | 'them';
@@ -86,8 +91,8 @@ export class VolleyGame {
     this.reset();
   }
 
-  reset(): void {
-    this.rng = new Rng(this.round.seed);
+  reset(seed = this.round.seed): void {
+    this.rng = new Rng(seed);
     this.you = { x: -HOME, vx: 0 };
     this.score = { you: 0, them: 0 };
     this.server = 'you';
@@ -101,6 +106,17 @@ export class VolleyGame {
     const e = this.events;
     this.events = [];
     return e;
+  }
+
+  /** Where your return would land if you met the ball from where you are standing now (null: it is not yours to hit). */
+  get returnX(): number | null {
+    if (this.phase !== 'rally' || this.lastHit === 'you' || this.landingX >= 0 || Math.abs(this.landingX - this.you.x) > REACH) return null;
+    return VolleyGame.placed(this.landingX - this.you.x);
+  }
+
+  /** Where a ball that meets you `off` from centre comes down: short behind you, long in front. */
+  private static placed(off: number): number {
+    return lerp(38, 188, (clamp(off / AIM_R, -1, 1) + 1) / 2);
   }
 
   private toServe(): void {
@@ -188,9 +204,10 @@ export class VolleyGame {
     this.rally++;
     this.lastHit = side;
     if (side === 'you') {
-      // Positive: the ball is on the net side of you.
-      const o = clamp((b.x - this.you.x) / REACH, -1, 1);
-      this.launch(lerp(38, 188, (o + 1) / 2), lerp(1.3, 0.92, Math.abs(o)));
+      // Positive: the ball is on the net side of you. From the mark itself, so the return goes where the cross said.
+      const off = this.landingX - this.you.x;
+      const o = clamp(off / AIM_R, -1, 1);
+      this.launch(VolleyGame.placed(off), lerp(1.3, 0.92, Math.abs(o)));
       this.events.push({ type: 'hit', by: 'you', clean: Math.abs(o) < 0.35 });
     } else {
       // They look for open sand: deep if you have crept up to the net, short if you are hanging back.
@@ -249,8 +266,8 @@ export class VolleyGame {
   private finish(): void {
     const { you, them } = this.score;
     const won = you > them;
-    const to = this.round.to;
-    const stars = !won ? 0 : them <= to - 5 ? 3 : them <= to - 3 ? 2 : 1;
+    const [three, two] = this.round.allow;
+    const stars = !won ? 0 : them <= three ? 3 : them <= two ? 2 : 1;
     this.result = {
       stars,
       won,

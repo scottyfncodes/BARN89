@@ -115,7 +115,7 @@ export class HoopsScene implements GameScene {
       }
       let h: string | null = null;
       if (g.shots === 0) h = '<em>Pull back and down</em>, then <em>let go</em> to shoot. The dots show the arc.';
-      else if (g.shots >= 3 && g.makes === 0 && g.phase === 'aim') h = 'Aim the dots <em>above the rim</em> so the ball drops in from the top.';
+      else if (g.shots >= 3 && g.makes === 0 && g.phase === 'aim') h = 'The <em>faint dots</em> are your last shot. Short? Pull a little further. Long? A little less.';
       else if (this.round.mode === 'clock' && g.makes === 1 && g.phase === 'aim') h = 'Every basket moves you <em>back a spot</em>. The far ones are worth three.';
       hint.set(g.phase === 'complete' ? null : h);
     }

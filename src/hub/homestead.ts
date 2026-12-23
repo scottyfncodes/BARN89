@@ -36,6 +36,7 @@ import {
   ROUNDS_TASKS,
   SEEK_FIND_R,
   SEEK_ROUNDS,
+  timeStars,
   type HideSpot,
 } from './missions';
 import { canSpot, createWildlife, MOCK_SONGS, updateWildlife, type Wild } from './wildlife';
@@ -2350,9 +2351,7 @@ export class Homestead {
             const left = ROUNDS_TASKS.length - m.done.size;
             this.emit({ type: 'task', id: t.id, text: t.done, x: t.x, y: t.y, left });
             if (left === 0) {
-              const [s3, s2] = ROUNDS_STAR_TIMES;
-              const stars = m.t <= s3 ? 3 : m.t <= s2 ? 2 : 1;
-              this.emit({ type: 'roundsDone', seconds: m.t, stars });
+              this.emit({ type: 'roundsDone', seconds: m.t, stars: timeStars(m.t, ROUNDS_STAR_TIMES) });
             }
           }
         }
@@ -2599,8 +2598,10 @@ export class Homestead {
         this.emit({ type: 'ornament', id: o.id, x: o.x, y: o.y, count: this.ornaments.size });
       }
     }
+    // Against the clock, places wait: their card would sit over the view (you'll find them another time).
+    const timed = !!this.mission && this.mission.kind !== 'hunt';
     if (this.holdFinds > 0) this.holdFinds -= dt;
-    else for (const d of this.map.discoveries) {
+    else if (!timed) for (const d of this.map.discoveries) {
       if (this.discovered.has(d.id) || (d.wet && this.weather.wet < 0.45)) continue;
       if (dist(p, d) < d.r) {
         this.discovered.add(d.id);

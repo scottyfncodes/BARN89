@@ -26,13 +26,15 @@ export interface WoodRound {
   knotty: number;
   big: number;
   punky: number;
+  /** Quality (points earned out of points on offer) for two and three stars. */
+  quality: [number, number];
   seed: number;
 }
 
 export const WOOD_ROUNDS: WoodRound[] = [
-  { id: 'woodpile-1', name: 'Morning Pile', goal: 18, timeLimit: 95, meter: 0.68, slide: 170, knotty: 0, big: 0, punky: 0, seed: 11 },
-  { id: 'woodpile-2', name: 'Knotty Oak', goal: 22, timeLimit: 125, meter: 0.88, slide: 215, knotty: 0.5, big: 0.3, punky: 0.18, seed: 23 },
-  { id: 'woodpile-3', name: 'Before the Freeze', goal: 26, timeLimit: 150, meter: 1.06, slide: 265, knotty: 0.6, big: 0.45, punky: 0.22, seed: 37 },
+  { id: 'woodpile-1', name: 'Morning Pile', goal: 18, timeLimit: 95, meter: 0.68, slide: 170, knotty: 0, big: 0, punky: 0, quality: [0.55, 0.8], seed: 11 },
+  { id: 'woodpile-2', name: 'Knotty Oak', goal: 22, timeLimit: 125, meter: 0.88, slide: 215, knotty: 0.5, big: 0.3, punky: 0.18, quality: [0.45, 0.74], seed: 23 },
+  { id: 'woodpile-3', name: 'Before the Freeze', goal: 26, timeLimit: 150, meter: 1.06, slide: 265, knotty: 0.6, big: 0.45, punky: 0.22, quality: [0.42, 0.66], seed: 37 },
 ];
 
 export interface Piece {
@@ -130,8 +132,8 @@ export class WoodGame {
     this.reset();
   }
 
-  reset(): void {
-    this.rng = new Rng(this.round.seed);
+  reset(seed = this.round.seed): void {
+    this.rng = new Rng(seed);
     this.phase = 'ready';
     this.phaseT = 0;
     this.queue = [];
@@ -180,6 +182,11 @@ export class WoodGame {
 
   get score(): number {
     return Math.max(0, this.chopPts + this.stackPts + this.bonusPts);
+  }
+
+  /** How clean the work has been so far, 0..1: this is what the stars go by. */
+  get quality(): number {
+    return this.maxPts > 0 ? Math.max(0, (this.chopPts + this.stackPts) / this.maxPts) : 0;
   }
 
   drainEvents(): WoodEvent[] {
@@ -441,8 +448,10 @@ export class WoodGame {
   }
 
   private finish(ok: boolean): void {
-    const quality = this.maxPts > 0 ? Math.max(0, (this.chopPts + this.stackPts) / this.maxPts) : 0;
-    const stars = ok ? (quality >= 0.86 ? 3 : quality >= 0.45 ? 2 : 1) : 0;
+    // Whole percents, the same number the card shows.
+    const quality = Math.round(this.quality * 100) / 100;
+    const [two, three] = this.round.quality;
+    const stars = ok ? (quality >= three ? 3 : quality >= two ? 2 : 1) : 0;
     const timeBonus = ok ? Math.round(this.timeLeft * 5) : 0;
     this.bonusPts += timeBonus;
     this.result = {

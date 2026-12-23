@@ -9,6 +9,12 @@ export function formatTime(s: number): string {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
 
+/** To the tenth, for the short runs where a tenth decides the star. */
+export function formatTenths(s: number): string {
+  const t = Math.max(0, Math.floor(s * 10 + 1e-6));
+  return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`;
+}
+
 export function starSvg(on: boolean, size = 24): string {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z" fill="${on ? '#f2c53d' : '#e8dcc4'}" stroke="#3b2a20" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }

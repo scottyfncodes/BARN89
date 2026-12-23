@@ -101,7 +101,10 @@ export class PassingView {
     } else if (e.type === 'pick') {
       this.dogHas = e.dog;
       say(`${FIELD_DOGS[e.dog].name} has it!`, false);
-    } else if (e.type === 'drop') say('Incomplete', false);
+    } else if (e.type === 'drop') {
+      const name = FAMILY[this.receivers[e.receiver]].name;
+      say(e.miss === 'behind' ? `Behind ${name}` : e.miss === 'ahead' ? `Too far ahead` : `Wide of ${name}`, false);
+    }
     else if (e.type === 'late') this.calls.add('Too late', this.at(0, 150).x, this.at(0, 150).y, C.ink, 20);
     else if (e.type === 'done') this.cheerT = 2.4;
   }

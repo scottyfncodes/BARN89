@@ -1,7 +1,7 @@
 import './core/polyfill';
 import './style.css';
 import { KittenScene } from './app/kittenScene';
-import { $, formatTime, Hint, show, starRow, starSvg, Toast } from './app/dom';
+import { $, formatTenths, Hint, show, starRow, starSvg, Toast } from './app/dom';
 import { drawHero } from './app/hero';
 import { Hud } from './app/hud';
 import { paintMap, type MapHit } from './app/mapScreen';
@@ -56,6 +56,7 @@ import {
   wheelsOn,
   type GameId,
 } from './content/activities';
+import { starGoals } from './content/goals';
 import { BIKES, RIDES, rideForRace, WHEELS_NOUN, wheelsSpec, type RideId, type WheelsId } from './content/rides';
 import { drawRide, RIDE_BOX } from './render/vehicles';
 import { PIECES } from './content/blueStar';
@@ -76,7 +77,7 @@ import { MOW_LEVELS } from './games/mower/levels';
 import { WOOD_ROUNDS } from './games/woodpile/woodpile';
 import { Homestead, LONG_TABLE, type HubEvent } from './hub/homestead';
 import { HubView } from './hub/hubView';
-import { BARREL_STAR_TIMES, BARRELS, HUNT_ITEMS, LOCKBOX_CODE, RACE_GATES, RACE_LAPS, ROUNDS_TASKS, SEEK_ROUNDS, SEEK_STAR_TIMES, SNIFF_COST } from './hub/missions';
+import { BARREL_STAR_TIMES, BARRELS, HUNT_ITEMS, LOCKBOX_CODE, RACE_GATES, RACE_LAPS, ROUNDS_TASKS, SEEK_ROUNDS, SEEK_STAR_TIMES, SNIFF_COST, timeStars } from './hub/missions';
 import { beaten, beatenCount, hatDayReady, hatDayScript, HAT_ORDER, PRIMARY_GAME, SILLY_HAT_NAME, type HatBeat } from './content/hatday';
 import { SPECIES, SPECIES_COUNT, species } from './content/wildlife';
 import { paintSpecies } from './render/wildlife';
@@ -194,8 +195,8 @@ function applyLook(): void {
   for (const id of RIDE_IDS) if (c[id] && !u.has(id)) c[id] = false;
   // The explorer rides whatever they have out (their own ride, or a kid's bicycle); in a race, everyone rides the race's.
   const m = hub.mission;
-  // Barrels are run on foot (Mom's rules).
-  const ride: WheelsId | null = m?.kind === 'race' ? m.ride : m?.kind === 'barrels' ? null : wheelsOn(store.data, store.data.explorer);
+  // Barrels, the rounds and hide and seek are on foot, so the clock measures the player and not the ride.
+  const ride: WheelsId | null = m?.kind === 'race' ? m.ride : m?.kind === 'barrels' || m?.kind === 'rounds' || m?.kind === 'seek' ? null : wheelsOn(store.data, store.data.explorer);
   hub.raceOpen = RIDE_IDS.some((id) => rideUnlocked(store.data, id));
   hub.ride = ride;
   hubView.ride = ride;
@@ -1016,7 +1017,7 @@ function onHubEvent(e: HubEvent): void {
         stars: e.stars,
         score: Math.max(0, Math.round(2000 - seconds * 10)),
         title: 'Rounds done!',
-        sub: `All six chores in ${formatTime(seconds)}. Mom says thanks.`,
+        sub: `All six chores in ${formatTenths(seconds)}. Mom says thanks.`,
         lines: ROUNDS_TASKS.map((t) => ({ label: t.label, value: 'done' })),
         finished: true,
       });
@@ -1144,7 +1145,7 @@ function onHubEvent(e: HubEvent): void {
       break;
     case 'boing':
       sfx.whistle();
-      if (store.addTo('seen', 'trampoline')) toast.show('<b>Boing!</b>Tap <b>Jump!</b> for a big one. Cats are still banned.', 3);
+      if (store.addTo('seen', 'trampoline')) toast.show('<b>Boing!</b>Tap <em>Jump!</em> for a big one. Cats are still banned.', 3);
       break;
     case 'catChase':
       sfx.meow(1.3);
@@ -1177,19 +1178,17 @@ function onHubEvent(e: HubEvent): void {
     case 'raceDone': {
       sfx.victory();
       const ride = RIDES[e.ride];
-      const [s3, s2] = ride.starTimes;
       // Fast gets stars; winning is what gets the third.
-      let stars = e.seconds <= s3 ? 3 : e.seconds <= s2 ? 2 : 1;
-      if (!e.won) stars = Math.min(stars, 2);
+      const stars = Math.min(timeStars(e.seconds, ride.starTimes), e.won ? 3 : 2);
       showResults(ride.race, {
         stars,
         score: Math.max(0, Math.round(3000 - e.seconds * 40 + (e.won ? 500 : 0))),
         title: e.won ? 'You win!' : `${e.rival} wins this time`,
         // Win or lose, everybody shakes hands at the line.
-        sub: e.won ? `Two laps in ${formatTime(e.seconds)}, and home before ${e.rival}. "Good race," says ${e.rival}, and means it.` : `Two laps in ${formatTime(e.seconds)}. You shake hands at the line, and ${e.rival} says it was closer than it looked.`,
+        sub: e.won ? `Two laps in ${formatTenths(e.seconds)}, and home before ${e.rival}. "Good race," says ${e.rival}, and means it.` : `Two laps in ${formatTenths(e.seconds)}. You shake hands at the line, and ${e.rival} says it was closer than it looked.`,
         lines: [
-          { label: 'Your time', value: formatTime(e.seconds) },
-          { label: e.rival, value: e.rivalSeconds !== null ? formatTime(e.rivalSeconds) : 'still racing' },
+          { label: 'Your time', value: formatTenths(e.seconds) },
+          { label: e.rival, value: e.rivalSeconds !== null ? formatTenths(e.rivalSeconds) : 'still racing' },
         ],
         finished: true,
       });
@@ -1234,17 +1233,16 @@ function onHubEvent(e: HubEvent): void {
       break;
     case 'barrelsDone': {
       sfx.victory();
-      const [s3, s2] = BARREL_STAR_TIMES;
-      const stars = e.seconds <= s3 ? 3 : e.seconds <= s2 ? 2 : 1;
+      const stars = timeStars(e.seconds, BARREL_STAR_TIMES);
       showResults('barrels-1', {
         stars,
         score: Math.max(0, Math.round(3000 - e.seconds * 60)),
         title: e.knocks ? 'Pattern done!' : 'Clean run!',
         sub: e.knocks
-          ? `${formatTime(e.seconds)} with ${e.knocks === 1 ? 'one barrel' : `${e.knocks} barrels`} knocked. "Tighter turns, less bumping," says Mom.`
-          : `${formatTime(e.seconds)}, and not a barrel touched. Mom whoops from the fence.`,
+          ? `${formatTenths(e.seconds)} with ${e.knocks === 1 ? 'one barrel' : `${e.knocks} barrels`} knocked. "Tighter turns, less bumping," says Mom.`
+          : `${formatTenths(e.seconds)}, and not a barrel touched. Mom whoops from the fence.`,
         lines: [
-          { label: 'Time', value: formatTime(e.seconds - e.penalty) },
+          { label: 'Time', value: formatTenths(e.seconds - e.penalty) },
           { label: 'Knocked barrels', value: e.penalty ? `+${e.penalty}s` : 'none' },
         ],
         finished: true,
@@ -1261,15 +1259,14 @@ function onHubEvent(e: HubEvent): void {
     case 'seekDone': {
       sfx.victory();
       const total = e.seconds + e.sniffs * SNIFF_COST;
-      const [s3, s2] = SEEK_STAR_TIMES;
-      const stars = total <= s3 ? 3 : total <= s2 ? 2 : 1;
+      const stars = timeStars(total, SEEK_STAR_TIMES);
       showResults('seek-1', {
         stars,
         score: Math.max(0, Math.round(3000 - total * 12)),
         title: 'Found every time!',
-        sub: `${SEEK_ROUNDS} rounds in ${formatTime(e.seconds)}. "Okay, okay. Your turn to hide," says ${e.who}.`,
+        sub: `${SEEK_ROUNDS} rounds in ${formatTenths(e.seconds)}. "Okay, okay. Your turn to hide," says ${e.who}.`,
         lines: [
-          { label: 'Seeking', value: formatTime(e.seconds) },
+          { label: 'Seeking', value: formatTenths(e.seconds) },
           { label: 'Axle sniffed', value: e.sniffs ? `${e.sniffs} (+${e.sniffs * SNIFF_COST}s)` : 'not needed' },
         ],
         finished: true,
@@ -1328,17 +1325,17 @@ function updateMissionHud(): void {
   let key = '';
   if (m?.kind === 'rounds') {
     key = `r${m.done.size}`;
-    $('mission-time').textContent = formatTime(m.t);
+    $('mission-time').textContent = formatTenths(m.t);
   } else if (m?.kind === 'hunt') key = `h${m.step}${m.ready}${m.hints}`;
   else if (m?.kind === 'race') {
     key = `c${Math.ceil(m.countdown)}g${m.gate}r${m.rivalGate}${m.rivalDone !== null}`;
-    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTime(m.t);
+    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTenths(m.t);
   } else if (m?.kind === 'barrels') {
     key = `b${Math.ceil(m.countdown)}n${m.next}p${m.penalty}`;
-    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTime(m.t + m.penalty);
+    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTenths(m.t + m.penalty);
   } else if (m?.kind === 'seek') {
     key = `s${m.round}c${Math.ceil(m.countT)}w${m.warmth}n${m.sniffs}`;
-    $('mission-time').textContent = m.countT > 0 ? String(Math.ceil(m.countT)) : formatTime(m.t + m.sniffs * SNIFF_COST);
+    $('mission-time').textContent = m.countT > 0 ? String(Math.ceil(m.countT)) : formatTenths(m.t + m.sniffs * SNIFF_COST);
   }
   if (key === lastMission) return;
   lastMission = key;
@@ -2012,6 +2009,11 @@ function openIntro(id: GameId): void {
   if (top() !== 'intro') open('intro');
 }
 
+/** What each star takes, a line apiece. */
+function goalList(id: string): string {
+  return `<span class="goals">${starGoals(id).map((g, i) => `<span><i role="img" aria-label="${i + 1} star${i ? 's' : ''}">${starRow(i + 1, i + 1, 14)}</i>${g}</span>`).join('')}</span>`;
+}
+
 function buildIntroChallenges(): void {
   const a = activity(introActivity);
   const box = $('intro-challenges');
@@ -2023,7 +2025,7 @@ function buildIntroChallenges(): void {
     b.disabled = !un;
     b.setAttribute('aria-pressed', String(c.id === introChallenge));
     const lockedWhy = c.game === 'race' ? `Comes with ${rideForRace(c.id).name}: ${rideNeed(rideForRace(c.id).id)}` : `Get 1 star on ${a.challenges[i - 1]?.name} to unlock`;
-    b.innerHTML = `<b>${c.name}</b><span>${un ? starRow(store.data.stars[c.id] ?? 0, 3, 14) : lockedWhy}</span><small>${c.blurb}</small>`;
+    b.innerHTML = `<b>${c.name}</b><span>${un ? starRow(store.data.stars[c.id] ?? 0, 3, 14) : lockedWhy}</span><small>${c.blurb}</small>${c.id === introChallenge ? goalList(c.id) : ''}`;
     b.addEventListener('click', () => {
       sfx.click();
       introChallenge = c.id;
@@ -2472,6 +2474,7 @@ function startChallenge(id: string): void {
     mode = 'hub';
     if (c.game === 'rounds') {
       hub.startRounds();
+      applyLook();
       hubView.snap();
       toast.show('<b>Go!</b>Six chores, any order. The clock is running.', 3);
     } else if (c.game === 'race') {
@@ -2593,7 +2596,7 @@ $('howto-btn').addEventListener('click', () => {
     return;
   }
   const c = challengeDef(currentChallenge);
-  notice(activity(c.game).title, `<ul class="howto">${HOWTO[c.game].map((l) => `<li>${l}</li>`).join('')}</ul>`, 'Got it');
+  notice(activity(c.game).title, `<ul class="howto">${HOWTO[c.game].map((l) => `<li>${l}</li>`).join('')}</ul>${goalList(c.id)}`, 'Got it');
 });
 
 controls.onInteract = () => sfx.unlock();
@@ -2623,6 +2626,7 @@ function showResults(id: string, r: SceneResult, before = unlockedRewards(store.
   $('results-title').textContent = r.title;
   $('results-sub').textContent = r.sub;
   $('stars').innerHTML = [1, 2, 3].map((i) => starSvg(i <= r.stars, 52)).join('');
+  $('results-next').innerHTML = r.stars < 3 ? `${r.stars === 0 ? 'First star' : 'Next star'}: <b>${starGoals(id)[r.stars]}</b>` : '';
   $('lines').innerHTML = r.lines.map((l) => `<li><span>${l.label}</span><b>${l.value}</b></li>`).join('');
   $('total').textContent = String(r.score);
   $('results-best').textContent = newBest && prevBest > 0 ? 'New best score!' : prevBest ? `Best: ${Math.max(prevBest, r.score)}` : '';
