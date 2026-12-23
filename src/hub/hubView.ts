@@ -795,7 +795,8 @@ export class HubView extends WorldView {
         }
         // Birds, rabbits and butterflies.
         for (const c of h.critters) {
-          if (c.state === 'away' || !inBox(c, v, 30)) continue;
+          // Nothing in bloom to bring the butterflies in winter.
+          if (c.state === 'away' || (c.kind === 'butterfly' && this.season === 'winter') || !inBox(c, v, 30)) continue;
           const x = lerp(c.px, c.x, alpha);
           const y = lerp(c.py, c.y, alpha);
           items.push({ y: c.kind === 'butterfly' ? y + 30 : y, draw: () => drawCritter(ctx, c, x, y, clock) });
