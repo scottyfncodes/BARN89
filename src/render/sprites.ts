@@ -1,8 +1,10 @@
 import { hash2, Rng } from '../core/math';
 import type { SeasonName } from '../content/seasons';
 import type { BuildingDef, FenceStyle, PropDef, TreeDef } from '../world/mapTypes';
+import { blobPoints } from '../world/organic';
 import { heartPath, star } from './characters';
 import { C } from './palette';
+import { traceOutline } from './terrain';
 import { drawPickup } from './vehicles';
 
 type Ctx = CanvasRenderingContext2D;
@@ -1352,12 +1354,24 @@ export function drawProp(ctx: Ctx, p: PropDef, clock: number): void {
     case 'flowers': {
       const r = p.w ?? 30;
       ctx.beginPath();
-      ctx.ellipse(x, y, r, r * 0.62, 0, 0, Math.PI * 2);
+      const bed = blobPoints(x, y, r * 1.04, r * 0.66, x + y);
+      traceOutline(ctx, bed);
       ctx.fillStyle = '#7a5434';
       ctx.fill();
-      ctx.strokeStyle = '#d8d0c0';
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      // Edged with creek stones, set close but not in a ring.
+      bed.forEach(([bx, by], i) => {
+        const [cx, cy] = bed[(i + 1) % bed.length];
+        const k = Math.max(1, Math.round(Math.hypot(cx - bx, cy - by) / 7));
+        for (let j = 0; j < k; j++) {
+          const sx = bx + ((cx - bx) * j) / k;
+          const sy = by + ((cy - by) * j) / k;
+          const v = hash2(i * 9 + j, Math.round(x), 5);
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 2.6 + v * 1.7, 1.9 + v, v, 0, Math.PI * 2);
+          ctx.fillStyle = v > 0.5 ? '#d8d0c0' : '#bdb3a2';
+          ctx.fill();
+        }
+      });
       for (let i = 0; i < Math.round(r / 2.5); i++) {
         const a = hash2(i, Math.round(x), 3) * Math.PI * 2;
         const d = Math.sqrt(hash2(i, Math.round(y), 4)) * r * 0.85;

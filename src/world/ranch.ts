@@ -23,6 +23,15 @@ export const WORLD_H = 3080;
 
 /** The one hole on the creek that holds water all year, down in the woods past the creek shed. */
 export const FISHING_HOLE = { x: 470, y: 2652, rx: 150, ry: 86 };
+/**
+ * Its shoreline, from the centre: the creek comes in at the north-west and goes out to the east, with
+ * a landing on the north bank where the trail comes down, and a shallow cove on the south side. It stays
+ * inside the solid pool (see buildSolids), so nobody ends up standing on the water.
+ */
+export const FISHING_SHORE: Pt[] = [
+  [-148, 8], [-141, -30], [-118, -62], [-84, -78], [-46, -76], [-10, -67], [28, -66], [66, -74], [100, -70], [130, -46], [146, -16],
+  [144, 16], [126, 42], [98, 56], [66, 58], [38, 64], [8, 76], [-30, 82], [-68, 78], [-98, 60], [-122, 44], [-140, 30],
+];
 
 /** The property fence along Buffalo Gap Rd; everything east of it is off-limits. */
 export const EAST_FENCE = 2020;
@@ -352,28 +361,34 @@ export function createRanchMap(): RanchMap {
       { kind: 'gravel', width: 56, points: [[820, 92], [845, 330], [900, 480], [1020, 590], [1160, 625], [1300, 570], [1440, 400], [1540, 220], [1590, 100]] },
       // Second residence drive and footpath.
       { kind: 'gravel', width: 50, points: [[1810, 104], [1825, 300], [1840, 430]] },
-      { kind: 'footpath', width: 30, points: [[1590, 390], [1660, 300], [1790, 262]] },
+      { kind: 'footpath', width: 30, points: [[1592, 446], [1606, 372], [1668, 300], [1826, 262]] },
       // Access road: from the loop, past Barn 89, down the west side through the trees, east to the barns and out to the highway.
       {
         kind: 'gravel',
         width: 56,
         points: [
-          [900, 500], [760, 560], [600, 600], [450, 700], [350, 840], [300, 1000], [290, 1200], [330, 1380],
+          [936, 520], [760, 560], [600, 600], [450, 700], [350, 840], [300, 1000], [290, 1200], [330, 1380],
           [460, 1530], [640, 1690], [840, 1870], [1020, 2030], [1200, 2180], [1380, 2265], [1600, 2272], [1900, 2280], [2200, 2290],
         ],
       },
       // Footpath from Barn 89's garden down to the round pen and the arena gate.
       { kind: 'footpath', width: 32, points: [[1000, 1100], [1060, 1330], [1200, 1500], [1330, 1650], [1420, 1690]] },
       // Track along the north edge of the arena to the east shed.
-      { kind: 'footpath', width: 28, points: [[1330, 1650], [1450, 1400], [1600, 1380], [1690, 1420]] },
+      { kind: 'footpath', width: 28, points: [[1330, 1650], [1384, 1500], [1462, 1402], [1590, 1384], [1690, 1446]] },
       // The Loop (the race track): dirt tracks joining the footpath and the access road into one
       // circuit, down the arena fence to the barns and across behind the main house.
       { kind: 'dirt', width: 40, points: [[1330, 1650], [1360, 1900], [1380, 2150], [1380, 2262]] },
       { kind: 'dirt', width: 40, points: [[312, 1062], [470, 1060], [640, 1065], [820, 1075], [1000, 1106]] },
-      // The worn trail from the red dirt by the creek shed down to the fishing hole.
-      { kind: 'footpath', width: 22, points: [[578, 2168], [556, 2290], [506, 2400], [474, 2512]] },
+      // The worn trail off the access road, past the creek shed and down to the fishing hole.
+      { kind: 'footpath', width: 22, points: [[742, 1784], [704, 1900], [650, 2010], [606, 2096], [578, 2180], [556, 2290], [506, 2400], [478, 2500], [476, 2556]] },
       // Path round the corral and behind the barns.
-      { kind: 'footpath', width: 28, points: [[1190, 2300], [1150, 2520], [1250, 2700], [1500, 2800], [1700, 2860]] },
+      { kind: 'footpath', width: 28, points: [[1262, 2212], [1200, 2300], [1168, 2400], [1150, 2520], [1250, 2700], [1500, 2800], [1700, 2860]] },
+      // Worn in by the family: the front door to the Loop, across the lawn to Grandpa's back porch,
+      // down from the hens to the footpath, and off the access road to the woodpile.
+      { kind: 'footpath', width: 24, points: [[966, 906], [972, 980], [990, 1050], [1000, 1104]] },
+      { kind: 'footpath', width: 20, points: [[980, 1010], [1110, 1000], [1240, 950], [1390, 912], [1530, 866], [1622, 800], [1650, 744], [1688, 684]] },
+      { kind: 'footpath', width: 20, points: [[1320, 1186], [1262, 1240], [1168, 1290], [1064, 1336]] },
+      { kind: 'footpath', width: 22, points: [[318, 1330], [390, 1366], [480, 1372], [566, 1358]] },
       // Kids' trails through the creek woods: round the west bank of the hole to the hidden clearing,
       // east along the bank to the dry creek, and from the trail down to the stepping stones and on to the hollow oak.
       { kind: 'footpath', width: 18, points: CREEK_TRAILS[0] },
@@ -399,7 +414,7 @@ export function createRanchMap(): RanchMap {
       { kind: 'clay', shape: { type: 'ellipse', x: 330, y: 2250, rx: 170, ry: 90 } },
       { kind: 'clay', shape: { type: 'ellipse', x: 880, y: 2420, rx: 120, ry: 70 } },
       { kind: 'meadow', shape: { type: 'ellipse', x: CLEARING.x, y: CLEARING.y, rx: CLEARING.r, ry: CLEARING.r * 0.8 } },
-      { kind: 'water', shape: { type: 'ellipse', ...FISHING_HOLE } },
+      { kind: 'water', shape: { type: 'ellipse', ...FISHING_HOLE, outline: FISHING_SHORE } },
       { kind: 'dirt', shape: { type: 'rect', x: 1430, y: 2240, w: 520, h: 80, r: 30 } },
       { kind: 'dirt', shape: { type: 'ellipse', x: ROUND_PEN.x, y: ROUND_PEN.y, rx: ROUND_PEN.r - 4, ry: ROUND_PEN.r - 4 } },
       { kind: 'dirt', shape: { type: 'ellipse', x: CHICKEN_RUN.x, y: CHICKEN_RUN.y, rx: CHICKEN_RUN.r - 3, ry: CHICKEN_RUN.r - 3 } },

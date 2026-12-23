@@ -23,8 +23,10 @@ import { species, TRACKS, TRACKS_WET } from '../content/wildlife';
 import { drawChicken } from '../render/animals';
 import { drawDigSpot, drawEgg, drawFeather, drawTracks, drawFeed, drawFrog, drawHollow, drawPool, drawRipple, drawRock, drawRunningCreek, drawScuttle, drawStone } from '../render/creekLife';
 import { POOLS, ROCKS, STONES } from './creek';
+import { blobPoints } from '../world/organic';
 import { CREEK, HOLLOW_OAK } from '../world/ranch';
 import { towerStones, type AdventureId } from '../content/adventures';
+import { traceOutline } from '../render/terrain';
 import { drawDirtArt, drawFairyHouse, drawFlowerJar, drawLeafPile, drawRockTower, drawSnowman, drawStickFort } from '../render/keepsakes';
 
 type Ctx = CanvasRenderingContext2D;
@@ -70,6 +72,18 @@ export class HubView extends WorldView {
   snap(): void {
     this.snapTo(this.hub.player.x, this.hub.player.y);
     this.cam.y += (this.insets.bottom - this.insets.top) / 2 / this.cam.zoom - 20;
+    this.clampCam();
+  }
+
+  /** Seconds left of the first look round, before the camera has settled on the explorer. */
+  private arriveT = 0;
+
+  /** The very first time in: a wide look at the place, then in close on whoever opened it. */
+  arrive(): void {
+    this.snap();
+    if (this.calm || this.overview) return;
+    this.arriveT = ARRIVE_S;
+    this.cam.zoom *= ARRIVE_ZOOM;
     this.clampCam();
   }
 
@@ -247,7 +261,12 @@ export class HubView extends WorldView {
     const p = h.player;
     this.backdrop = mode === 'title';
     if (mode === 'title') this.drift(dt, 1250, 1500, 520, 900);
-    else this.follow(p.x, p.y, p.vx, p.vy, dt);
+    else {
+      this.arriveT = Math.max(0, this.arriveT - dt);
+      const t = Math.min(1, this.arriveT / ARRIVE_EASE_S);
+      const wide = t * t * (3 - 2 * t);
+      this.follow(p.x, p.y, p.vx, p.vy, dt, 1 + (ARRIVE_ZOOM - 1) * wide);
+    }
     // A dust trail behind a ride going flat out (not while it's in the air).
     const sp = Math.hypot(p.vx, p.vy);
     this.dustT -= dt;
@@ -1113,6 +1132,11 @@ export class HubView extends WorldView {
   }
 }
 
+/** The first look round: how far out it starts, how long it lasts, and how much of that is moving in. */
+const ARRIVE_ZOOM = 0.7;
+const ARRIVE_S = 4.2;
+const ARRIVE_EASE_S = 2.4;
+
 const KEEPSAKE_SCALE: Partial<Record<AdventureId, number>> = { fairyHouse: 1.4, leafPile: 1.4, flowers: 1.25, snow: 1.3, rockTower: 1.15 };
 
 /** Adventures that make something right where they play (the rest carry it off, or keep it). */
@@ -1770,11 +1794,11 @@ function drawTrackArrows(ctx: Ctx, pts: { x: number; y: number }[], clock: numbe
 function drawPuddle(ctx: Ctx, x: number, y: number, rx: number, ry: number, clock: number, rain = 0): void {
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(x, y + 1, rx + 4, ry + 3, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(110,80,45,0.45)';
+  traceOutline(ctx, blobPoints(x, y + 1, rx + 5, ry + 4, x));
+  ctx.fillStyle = 'rgba(110,80,45,0.4)';
   ctx.fill();
   ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  traceOutline(ctx, blobPoints(x, y, rx, ry, x));
   ctx.fillStyle = '#7fa9b8';
   ctx.fill();
   ctx.beginPath();

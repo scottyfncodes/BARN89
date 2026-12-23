@@ -2,9 +2,10 @@ import { ACTIVITIES, type GameId } from '../content/activities';
 import { FAMILY, type FamilyId } from '../content/cast';
 import { C } from '../render/palette';
 import { drawPerson } from '../render/people';
+import { traceOutline, tracePath } from '../render/terrain';
 import type { RanchMap } from '../world/mapTypes';
+import { areaOutline } from '../world/organic';
 import { CHICKEN_RUN } from '../world/ranch';
-
 
 /** Place names on the map, in world units. */
 export const MAP_LABELS: { text: string; x: number; y: number }[] = [
@@ -78,20 +79,16 @@ export function paintMap(
   for (const a of map.areas) {
     ctx.fillStyle = areaColor[a.kind] ?? '#93c75e';
     ctx.beginPath();
-    const sh = a.shape;
-    if (sh.type === 'rect') ctx.roundRect(sh.x, sh.y, sh.w, sh.h, sh.r ?? 0);
-    else if (sh.type === 'ellipse') ctx.ellipse(sh.x, sh.y, sh.rx, sh.ry, 0, 0, Math.PI * 2);
-    else {
-      sh.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.closePath();
-    }
+    // Natural ground wanders; the arena, the lawns and the road were laid out.
+    const wild = a.kind === 'woods' || a.kind === 'meadow' || a.kind === 'clay';
+    traceOutline(ctx, areaOutline(a, 0, wild ? 30 : 0, 1200));
     ctx.fill();
   }
   for (const r of map.roads) {
     ctx.strokeStyle = r.kind === 'creek' ? '#7fb3c4' : r.kind === 'footpath' ? '#dcc492' : '#e2c995';
     ctx.lineWidth = r.kind === 'creek' ? r.width * 0.6 : r.width * 1.1;
     ctx.beginPath();
-    r.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    tracePath(ctx, r.points, r.loop);
     ctx.stroke();
   }
   ctx.fillStyle = 'rgba(47,90,38,0.75)';

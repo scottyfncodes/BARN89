@@ -16,7 +16,15 @@ export interface AreaDef {
   kind: AreaKind;
   shape:
     | { type: 'rect'; x: number; y: number; w: number; h: number; r?: number }
-    | { type: 'ellipse'; x: number; y: number; rx: number; ry: number }
+    | {
+        type: 'ellipse';
+        x: number;
+        y: number;
+        rx: number;
+        ry: number;
+        /** The shoreline as drawn, relative to the centre. Collision keeps to the plain shape. */
+        outline?: Pt[];
+      }
     | { type: 'poly'; points: Pt[] };
 }
 

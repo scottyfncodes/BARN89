@@ -1,6 +1,8 @@
 import { hash2, type Vec } from '../core/math';
 import type { Pt } from '../world/mapTypes';
+import { blobPoints } from '../world/organic';
 import { C } from './palette';
+import { traceOutline, tracePath } from './terrain';
 
 /**
  * The little creek things and the hens' leavings, in the same storybook style as the rest: ink
@@ -24,7 +26,7 @@ export function drawRunningCreek(ctx: Ctx, lines: Pt[][], wet: number, clock: nu
   ctx.lineJoin = 'round';
   for (const pl of lines) {
     ctx.beginPath();
-    pl.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    tracePath(ctx, pl);
     ctx.strokeStyle = `rgba(63,147,189,${0.35 + wet * 0.45})`;
     ctx.lineWidth = 5 + wet * 21;
     ctx.stroke();
@@ -49,18 +51,17 @@ export function drawPool(ctx: Ctx, p: { x: number; y: number; rx: number; ry: nu
   const ry = p.ry * grow;
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 1.5, rx + 4, ry + 3, 0, 0, Math.PI * 2);
+  traceOutline(ctx, blobPoints(p.x, p.y + 1.5, rx + 5, ry + 4, p.x));
   ctx.fillStyle = 'rgba(120,64,36,0.55)';
   ctx.fill();
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+  traceOutline(ctx, blobPoints(p.x, p.y, rx * 1.05, ry * 1.05, p.x));
   ctx.fillStyle = '#76aab4';
   ctx.fill();
   ctx.beginPath();
   ctx.ellipse(p.x - rx * 0.25, p.y - ry * 0.2, rx * 0.4, ry * 0.3, 0, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(214,238,244,0.45)';
   ctx.fill();
-  ctx.clip();
   const scared = near ? Math.max(0, 1 - Math.hypot(near.x - p.x, near.y - p.y) / (p.rx + 60)) : 0;
   ctx.fillStyle = '#3a3a2a';
   ctx.strokeStyle = '#3a3a2a';
