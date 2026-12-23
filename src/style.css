@@ -16,7 +16,8 @@
   /* The top of a red button: as bright as it goes with cream lettering still easy to read. */
   --red-lit: #cc4236;
   --gold: #f2c53d;
-  --grass: #86c051;
+  /* Behind everything, and what a phone tints its own bars with: the scene's color (index.html, edgeTint.ts). */
+  --edge: #aea67d;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -36,7 +37,7 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--grass);
+  background: var(--edge);
   color: var(--ink);
   font-family: var(--ui);
   touch-action: none;
@@ -68,6 +69,7 @@ html.installed body {
 #app {
   position: fixed;
   inset: 0;
+  background: var(--edge);
   overflow: hidden;
 }
 
@@ -1139,7 +1141,7 @@ body[data-scene='treehouse'] #hud {
   align-items: center;
   justify-content: space-between;
   padding: 0;
-  background: #86c051;
+  background: var(--edge);
 }
 #hero {
   position: absolute;

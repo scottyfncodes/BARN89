@@ -132,6 +132,12 @@ async function installed() {
   await page.goto(`${BASE}?date=2026-12-23T10:00`);
   await page.waitForTimeout(800);
   await unwrap(page, 4);
+  // Phones tint their own bars with whatever backs the page or touches its edges.
+  const backs = () =>
+    page.evaluate(() => [document.documentElement, document.body, document.getElementById('app'), document.getElementById('title')].map((el) => getComputedStyle(el).backgroundColor));
+  await page.waitForTimeout(600);
+  const title = await backs();
+  check('installed: everything behind the title is the color of its sky', new Set(title).size === 1 && title[0] !== 'rgb(134, 192, 81)', title.join(' '));
   await page.click('#play-btn');
   await page.waitForTimeout(1500);
   const layout = () =>
@@ -142,12 +148,12 @@ async function installed() {
   const full = (l) => l.flow === 'static' && l.page >= l.screen && l.top === 0 && l.bottom === l.screen;
   let l = await layout();
   check('installed: the game fills the screen', full(l), JSON.stringify(l));
-  const strip = () => page.evaluate(() => ({ meta: document.querySelector('meta[name="theme-color"]').content, kept: localStorage.getItem('barn89.edge'), app: document.getElementById('app').style.backgroundColor }));
+  const strip = () => page.evaluate(() => ({ meta: document.querySelector('meta[name="theme-color"]').content, kept: localStorage.getItem('barn89.edge'), app: getComputedStyle(document.getElementById('app')).backgroundColor }));
   const day = await strip();
-  check('installed: the status bar strip takes the color of the scene', /^#[0-9a-f]{6}$/.test(day.meta) && day.app !== '' && !!day.kept, JSON.stringify(day));
+  check('installed: the status bar strip takes the color of the scene', /^#[0-9a-f]{6}$/.test(day.meta) && !!day.kept, JSON.stringify(day));
   const fade = await page.evaluate(() => {
     const s = getComputedStyle(document.getElementById('touch'), '::before');
-    return { height: s.height, color: s.backgroundColor, app: document.getElementById('app').style.backgroundColor };
+    return { height: s.height, color: s.backgroundColor, app: getComputedStyle(document.getElementById('app')).backgroundColor };
   });
   check('installed: the scene fades into the strip', fade.height === '72px' && fade.color === fade.app, JSON.stringify(fade));
   await page.screenshot({ path: `${OUT}/p-installed.png` });
@@ -160,7 +166,10 @@ async function installed() {
   await page.route('**/assets/*.js', (r) => r.abort());
   await page.reload();
   const first = await strip();
-  check('installed: the next launch opens with the homestead color', first.app === '' && first.meta === first.kept && first.meta !== '#aea67d', JSON.stringify(first));
+  check('installed: the next launch opens with the homestead color', first.meta === first.kept && first.meta !== '#aea67d', JSON.stringify(first));
+  const early = await backs();
+  const kept = await page.evaluate((c) => { const d = document.createElement('i'); d.style.color = c; return d.style.color; }, first.kept);
+  check('installed: that color is behind everything from the first paint', early.every((c) => c === kept), early.join(' '));
   errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('ERR_FAILED')));
   check('installed: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
