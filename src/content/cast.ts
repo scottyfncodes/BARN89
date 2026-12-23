@@ -239,9 +239,9 @@ export const PRESENTS: Record<FamilyId, { to: string; color: string; inside: str
  * heading from the first of December through January 6; `anytime` is used the rest of the year.
  */
 export const GIFT = {
-  to: 'Everyone at Barn 89',
+  to: "The Boyd's",
   from: 'Uncle Scotty',
-  merry: 'Merry Christmas',
+  merry: 'Merry Christmas!',
   anytime: 'For all of you',
-  note: 'I made you a small version of your place. Everyone is in it, the donkeys included. Go find yourselves.',
+  note: 'I love you!',
 };
