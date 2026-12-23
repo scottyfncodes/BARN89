@@ -23,8 +23,14 @@ export const ROUNDS_TASKS: RoundsTask[] = [
   { id: 'kitchen', label: 'Eggs to the kitchen', short: 'Eggs to kitchen', verb: 'Drop off eggs', x: 897, y: 932, needs: 'eggs', done: 'Breakfast is saved.' },
 ];
 
-/** Seconds for 3 and 2 stars. */
-export const ROUNDS_STAR_TIMES: [number, number] = [36, 50];
+/** Stars for a time against [three, two], to the tenth of a second shown on the clock. */
+export function timeStars(seconds: number, [three, two]: [number, number]): 1 | 2 | 3 {
+  const t = Math.floor(seconds * 10 + 1e-6) / 10;
+  return t <= three ? 3 : t <= two ? 2 : 1;
+}
+
+/** Seconds for 3 and 2 stars, on foot. Three takes one of the shorter ways round, not only quick feet. */
+export const ROUNDS_STAR_TIMES: [number, number] = [30, 46];
 
 export interface HuntItem {
   id: string;
@@ -182,7 +188,7 @@ export const SEEK_FIND_R = 58;
 /** Seconds added to the total for each time you ask Axle to sniff them out. */
 export const SNIFF_COST = 20;
 /** Total seconds (sniffs included) for 3 and 2 stars. */
-export const SEEK_STAR_TIMES: [number, number] = [60, 100];
+export const SEEK_STAR_TIMES: [number, number] = [45, 90];
 
 export interface HideSpot {
   id: string;

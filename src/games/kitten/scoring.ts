@@ -39,7 +39,9 @@ export function finalScore(s: ScoreInput): ScoreResult {
     { label: 'Speedy wrangling', value: timeBonus },
   ];
   const total = lines.reduce((a, l) => a + l.value, 0);
-  const stars: 1 | 2 | 3 = seconds <= s.starTimes[0] ? 3 : seconds <= s.starTimes[1] ? 2 : 1;
+  // Whole seconds, as the clock shows them.
+  const shown = Math.floor(seconds);
+  const stars: 1 | 2 | 3 = shown <= s.starTimes[0] ? 3 : shown <= s.starTimes[1] ? 2 : 1;
   return { total, stars, lines };
 }
 

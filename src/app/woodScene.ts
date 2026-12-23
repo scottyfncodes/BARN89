@@ -39,7 +39,8 @@ export class WoodScene implements GameScene {
   }
 
   restart(): void {
-    this.game.reset();
+    // A new order every go, so it is the skill that gets learned.
+    this.game.reset(1 + Math.floor(Math.random() * 1e9));
     this.taps = 0;
   }
 
@@ -72,7 +73,7 @@ export class WoodScene implements GameScene {
         break;
       case 'rotten':
         sfx.oops();
-        toast.show('<b>Rotten log!</b>Soft, mossy logs go on the burn pile. Tap <b>Toss rotten</b>.', 3);
+        toast.show('<b>Rotten log!</b>Soft, mossy logs go on the burn pile. Tap <em>Toss rotten</em>.', 3);
         break;
       case 'toss':
         if (e.good) sfx.collect();
@@ -110,8 +111,8 @@ export class WoodScene implements GameScene {
     if (!paused) {
       hud.setCount(String(g.stacked));
       hud.setBar(g.stacked / g.round.goal);
-      hud.setTime(`${formatTime(g.timeLeft)} left`);
-      hud.setScore(`${g.score} pts`);
+      hud.setTime(formatTime(g.timeLeft));
+      hud.setScore(g.maxPts ? `${Math.round(g.quality * 100)}% neat` : '');
       const aiming = g.phase === 'aim' || g.phase === 'ready' || g.phase === 'arrive';
       show(this.tossBtn, aiming);
       let h: string | null = null;
@@ -137,7 +138,7 @@ export class WoodScene implements GameScene {
       score: r.score,
       title: r.finished ? 'Stacked!' : 'Sun went down',
       sub: r.finished
-        ? `${this.round.goal} pieces split and stacked. Quality ${Math.round(r.quality * 100)}%.`
+        ? `${this.round.goal} pieces split and stacked, ${Math.round(r.quality * 100)}% neat.`
         : `${this.game.stacked} of ${this.round.goal} stacked. Snug stacks and clean chops are faster.`,
       lines: r.lines,
       finished: r.finished,

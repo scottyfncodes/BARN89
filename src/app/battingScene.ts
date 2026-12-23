@@ -49,7 +49,8 @@ export class BattingScene implements GameScene {
   }
 
   restart(): void {
-    this.game.reset();
+    // A new order every go, so it is the skill that gets learned.
+    this.game.reset(1 + Math.floor(Math.random() * 1e9));
     this.view.reset();
     this.taps = this.swings = this.whiffs = 0;
     this.toldHomer = false;

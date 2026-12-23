@@ -158,7 +158,7 @@ export class PuzzleScene implements GameScene {
       stars: r.stars,
       score: r.score,
       title: d <= 0 ? 'Right on par!' : 'All three done!',
-      sub: `${this.round.name}: ${r.moves} moves, par ${r.par}.${d > 0 ? ' Fewer moves for more stars.' : ''}`,
+      sub: `${this.round.name}: ${r.moves} moves, par ${r.par}.`,
       lines: r.lines,
       finished: true,
     };

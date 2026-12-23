@@ -60,7 +60,8 @@ export class HoopsView {
       this.cheerT = 0.9;
       this.wag = 1;
       this.calls.add(e.swish ? `Swish! +${e.points}` : `+${e.points}`, RIM.x - 6, -(RIM.y + 34), e.swish ? C.barnRed : C.ink, e.swish ? 22 : 20);
-    } else if (e.type === 'buzzer') this.calls.add('Time!', COURT_W / 2, -170, C.barnRed, 26);
+    } else if (e.type === 'miss') this.calls.add(e.how === 'short' ? 'Short' : e.how === 'long' ? 'Long' : 'Higher', RIM.x - 6, -(RIM.y + 34), C.ink, 20);
+    else if (e.type === 'buzzer') this.calls.add('Time!', COURT_W / 2, -170, C.barnRed, 26);
     else if (e.type === 'done') this.cheerT = 2;
   }
 
@@ -143,8 +144,19 @@ export class HoopsView {
     basketball(ctx, bx, by, BALL_R, this.spin);
     this.drawHoop(ctx);
 
-    // The start of the arc the shot will take.
+    // The start of the arc the shot will take, over a faint trace of the last one from here.
     if (aiming && a && a.power > 0.12) {
+      const was = g.lastShot;
+      if (was) {
+        ctx.fillStyle = C.ink;
+        ctx.globalAlpha = 0.28;
+        for (const p of g.preview(was.dx, was.dy, was.power)) {
+          ctx.beginPath();
+          ctx.arc(p.x, -p.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
       const pts = g.preview(a.dx, a.dy, a.power);
       const col = a.power < 0.45 ? '#3f9a3f' : a.power < 0.8 ? '#d9952a' : C.barnRed;
       pts.forEach((p, i) => {

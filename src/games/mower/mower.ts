@@ -420,7 +420,9 @@ export class MowGame {
     if (this.phase !== 'playing') return;
     const time = this.elapsed + this.penalties;
     const [s3, s2] = this.level.starTimes;
-    const stars = ok ? (time <= s3 ? 3 : time <= s2 ? 2 : 1) : 0;
+    // Whole seconds, as the clock shows them.
+    const shown = Math.floor(time);
+    const stars = ok ? (shown <= s3 ? 3 : shown <= s2 ? 2 : 1) : 0;
     const stripes = this.stripeQuality();
     const stripeBonus = Math.round(stripes * 400);
     const timeBonus = ok ? Math.max(0, Math.round((this.level.timeLimit - time) * 12)) : 0;

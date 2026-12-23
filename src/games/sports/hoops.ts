@@ -18,7 +18,7 @@ export interface HoopsRound {
 
 export const HOOPS_ROUNDS: HoopsRound[] = [
   { id: 'hoops-1', name: 'Around the Barn', mode: 'spots', ballsPerSpot: 2, seconds: 0, stars: [5, 7, 9] },
-  { id: 'hoops-2', name: 'Beat the Buzzer', mode: 'clock', ballsPerSpot: 0, seconds: 60, stars: [14, 22, 32] },
+  { id: 'hoops-2', name: 'Beat the Buzzer', mode: 'clock', ballsPerSpot: 0, seconds: 60, stars: [14, 26, 40] },
 ];
 
 export const COURT_W = 400;
@@ -45,7 +45,8 @@ export type HoopsEvent =
   | { type: 'rim' }
   | { type: 'board' }
   | { type: 'make'; points: number; swish: boolean; streak: number }
-  | { type: 'miss' }
+  /** Low: it was heading past the rim but never got up over it. */
+  | { type: 'miss'; how: 'short' | 'long' | 'low' }
   | { type: 'spot'; spot: number }
   | { type: 'buzzer' }
   | { type: 'done' };
@@ -79,12 +80,18 @@ export class HoopsGame {
   /** The clock starts with the first shot. */
   clockOn = false;
   ball = { x: 0, y: 0, vx: 0, vy: 0 };
+  /** The last shot from this spot, to adjust from (null once you move). */
+  lastShot: { dx: number; dy: number; power: number } | null = null;
   result: HoopsResult | null = null;
   private made = false;
   private touched = false;
   private settled = false;
   private restT = 0;
   private flightT = 0;
+  /** How far across the shot got before it came back down past the rim, and whether it got up there at all. */
+  private farX = 0;
+  private over = false;
+  private down = false;
   private events: HoopsEvent[] = [];
 
   constructor(readonly round: HoopsRound) {
@@ -98,6 +105,7 @@ export class HoopsGame {
     this.makes = this.shots = this.points = this.swishes = this.streak = this.bestStreak = 0;
     this.timeLeft = this.round.seconds;
     this.clockOn = false;
+    this.lastShot = null;
     this.result = null;
     this.events = [];
     this.holdBall();
@@ -123,6 +131,9 @@ export class HoopsGame {
     this.phase = 'flight';
     this.made = this.touched = this.settled = false;
     this.flightT = 0;
+    this.farX = 0;
+    this.over = this.down = false;
+    this.lastShot = { dx, dy, power };
     this.shots++;
     this.clockOn = true;
     this.events.push({ type: 'shoot' });
@@ -196,6 +207,11 @@ export class HoopsGame {
       this.touched = true;
       if (!this.settled) this.events.push({ type: 'board' });
     }
+    if (!this.down) {
+      this.farX = Math.max(this.farX, b.x);
+      this.over ||= b.y >= RIM.y;
+      this.down = this.over && b.y < RIM.y;
+    }
     // Through the hoop: down across the rim line, between the two rim points.
     if (!this.made && !this.settled && prevY >= RIM.y && b.y < RIM.y && b.vy < 0 && b.x > RIM.x - RIM.half && b.x < RIM.x + RIM.half) {
       this.made = true;
@@ -225,7 +241,7 @@ export class HoopsGame {
       this.events.push({ type: 'make', points: pts + (swish ? 1 : 0), swish, streak: this.streak });
     } else {
       this.streak = 0;
-      this.events.push({ type: 'miss' });
+      this.events.push({ type: 'miss', how: this.farX < RIM.x ? 'short' : this.over ? 'long' : 'low' });
     }
     this.phase = 'rest';
     this.restT = this.made ? 0.75 : 0.6;
@@ -245,7 +261,10 @@ export class HoopsGame {
       // Every make moves you back a spot; after the far one it is back to the near one.
       if (this.made) this.spot = (this.spot + 1) % SPOTS.length;
     }
-    if (this.spot !== was) this.events.push({ type: 'spot', spot: this.spot });
+    if (this.spot !== was) {
+      this.lastShot = null;
+      this.events.push({ type: 'spot', spot: this.spot });
+    }
     this.phase = 'aim';
     this.holdBall();
   }

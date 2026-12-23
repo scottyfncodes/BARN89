@@ -43,7 +43,8 @@ export class VolleyScene implements GameScene {
   }
 
   restart(): void {
-    this.game.reset();
+    // A new order every go, so it is the skill that gets learned.
+    this.game.reset(1 + Math.floor(Math.random() * 1e9));
     this.view.reset();
     this.yourHits = 0;
     this.ctx.controls.moved = false;
@@ -96,7 +97,7 @@ export class VolleyScene implements GameScene {
       hud.setScore('');
       let h: string | null = null;
       if (this.yourHits === 0) h = '<em>Drag left and right</em> to stand on the gold mark. The bump happens by itself.';
-      else if (this.yourHits < 6 && g.score.you === 0) h = 'Send it straight to them and it comes back hard. Let it drop <em>in front of you</em> to go long, <em>behind you</em> to go short.';
+      else if (this.yourHits < 8 && g.score.you < 2) h = 'The <em>chalk cross</em> shows where your return will land. Shift a step to move it <em>away from them</em>, or they smash it.';
       hint.set(g.phase === 'complete' ? null : h);
     }
     this.view.update(paused ? 0 : dt);

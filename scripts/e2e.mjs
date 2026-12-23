@@ -221,6 +221,7 @@ async function portrait() {
   // Yard Boss through the intro card.
   await tap(page, '#prompt-go');
   check('intro card opens', await visible(page, '#intro'));
+  check('intro card says what each star takes', (await page.locator('.chal-btn.on .goals > span').allInnerTexts()).join('|').includes('In 1:16 or less'));
   check('locked challenges are disabled', (await page.locator('.chal-btn.locked').count()) === 2);
   await tap(page, '#intro-start');
   await page.waitForTimeout(500);
@@ -395,6 +396,14 @@ async function portrait() {
   check('the round ends back on the homestead', (await b89(page, () => window.__b89.mode)) === 'hub');
 
   // Barn Puzzles: drag a bale along its row, tap a pipe to turn it.
+  const walked = await b89(page, () => ['rounds-1', 'seek-1', 'barrels-1'].map((id) => {
+    const g = window.__b89;
+    g.store.data.cosmetics.dirtbike = true;
+    g.startChallenge(id);
+    return g.hub.ride;
+  }));
+  check('Rounds, Hide and Seek and Barrels are on foot', walked.every((r) => r === null), JSON.stringify(walked));
+  await b89(page, () => { window.__b89.store.data.cosmetics.dirtbike = false; window.__b89.hub.endMission(); window.__b89.applyLook(); });
   await b89(page, () => window.__b89.startChallenge('puzzle-1'));
   await page.waitForTimeout(900);
   check('Barn Puzzles starts', (await b89(page, () => window.__b89.game?.challenge)) === 'puzzle-1');

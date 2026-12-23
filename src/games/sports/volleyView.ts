@@ -170,6 +170,23 @@ export class VolleyView {
       ctx.stroke();
     }
 
+    // Where your return will come down if you stay put: chalk crossed on their sand.
+    const rx = g.returnX;
+    if (rx !== null) {
+      ctx.lineCap = 'round';
+      for (const [col, w] of [[C.ink, 5.4], [C.white, 3]] as const) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(rx - 9, 0);
+        ctx.lineTo(rx + 9, 7);
+        ctx.moveTo(rx + 9, 0);
+        ctx.lineTo(rx - 9, 7);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    }
+
     this.drawPlayer(ctx, 'them');
     this.drawPlayer(ctx, 'you');
     post(0, 0, NET_H + 5);
@@ -197,7 +214,7 @@ export class VolleyView {
         ? { front: { x: 12, y: -58 }, back: { x: 6, y: -30 } }
         : { front: { x: 13 + hit * 2, y: -27 - hit * 14 }, back: { x: 10.5 + hit * 2, y: -25.5 - hit * 14 } };
     ctx.save();
-    ctx.translate(p.x, -jump * 16);
+    ctx.translate(p.x, -jump * 26);
     ctx.scale(FIGURE, FIGURE);
     drawPerson(ctx, L, {
       x: 0,

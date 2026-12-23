@@ -24,6 +24,8 @@ const shared = sharedWorld();
 /** Reaction error, in seconds: how far a tap lands from the moment it was meant for. */
 const DECENT_KID = 0.07;
 const CASUAL = 0.1;
+/** Someone who has the timing down. */
+const SHARP = 0.028;
 
 /** Woodpile as a person plays it: tap for the sweet spot and the gap, off by about `sigma` seconds. */
 function woodpile(round: (typeof WOOD_ROUNDS)[number], sigma: number, seed: number, spotRotten = 0.6) {
@@ -105,6 +107,12 @@ function rounds(order: string[], pace: number, pause: number) {
   return null;
 }
 
+/** Every order the six chores can be done in (eggs before the kitchen). */
+function orders(left = ROUNDS_TASKS.map((t) => t.id as string), done: string[] = []): string[][] {
+  if (!left.length) return [done];
+  return left.filter((id) => id !== 'kitchen' || done.includes('eggs')).flatMap((id) => orders(left.filter((x) => x !== id), [...done, id]));
+}
+
 describe('Hat Day difficulty', () => {
   it('covers every Hat Day game', () => {
     // Kitten Cowgirl, Morning Rounds and the hunt can't be failed: finishing is a star.
@@ -130,6 +138,14 @@ describe('Hat Day difficulty', () => {
 
   it('Woodpile: three stars still take sharp play', () => {
     for (const r of WOOD_ROUNDS) expect(woodpile(r, DECENT_KID, 7).result?.stars, r.id).toBeLessThan(3);
+  });
+
+  it('Woodpile: three stars are there for a sharp player on every round', () => {
+    for (const r of WOOD_ROUNDS) {
+      let three = 0;
+      for (let seed = 1; seed <= 20; seed++) if (woodpile(r, SHARP, seed * 104729).result?.stars === 3) three++;
+      expect(three, r.id).toBeGreaterThanOrEqual(8);
+    }
   });
 
   it('Yard Boss: the sloppiest driver still finishes every lawn, and a wobbly one gets two stars', () => {
@@ -171,4 +187,15 @@ describe('Hat Day difficulty', () => {
       expect(slow?.type === 'roundsDone' && slow.stars, o.join()).toBeGreaterThanOrEqual(1);
     }
   }, 30000);
+
+  it('Morning Rounds: three stars take a good route as well as quick feet', () => {
+    // Every eighth order is plenty to tell the routes apart.
+    const times = orders().filter((_, i) => i % 8 === 0).map((o) => {
+      const e = rounds(o, 1, 0.3);
+      return e?.type === 'roundsDone' ? e.seconds : Infinity;
+    });
+    const three = times.filter((t) => t <= ROUNDS_STAR_TIMES[0]).length;
+    expect(three).toBeGreaterThan(0);
+    expect(three).toBeLessThan(times.length / 2);
+  }, 60000);
 });

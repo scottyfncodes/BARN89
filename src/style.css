@@ -335,6 +335,11 @@ button {
   color: var(--red);
   margin-bottom: 2px;
 }
+#toast em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--red);
+}
 #hint {
   position: absolute;
   left: calc(var(--sal) + 12px);
@@ -682,6 +687,13 @@ button {
 .stars svg:nth-child(3) { animation-delay: 0.3s; }
 @keyframes pop {
   from { transform: scale(0) rotate(-40deg); }
+}
+.next-star {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.next-star:empty {
+  display: none;
 }
 .lines {
   list-style: none;
@@ -1284,6 +1296,40 @@ body[data-scene='treehouse'] #hud {
   font-weight: 700;
   font-size: 12px;
   opacity: 0.8;
+}
+/* Start stays in reach however long the card is; the list scrolls away under it. */
+#intro-start {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow: 0 5px 0 #6e2018, 0 0 0 6px var(--paper), 0 18px 0 6px var(--paper);
+}
+/* What each star takes: under the chosen challenge, and in How to play. */
+.goals,
+.chal-btn .goals {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+.goals > span,
+.chal-btn .goals > span {
+  display: grid;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+  justify-self: stretch;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.goals i {
+  display: flex;
+  justify-content: flex-end;
 }
 .chal-btn.on {
   border-color: var(--ink);

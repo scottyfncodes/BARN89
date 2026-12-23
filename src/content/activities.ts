@@ -68,7 +68,7 @@ export const ACTIVITIES: Activity[] = [
     line: 'Morning rounds! Eggs, donkeys, dogs, cats, flowers. Want to help?',
     // Beside the chicken run, south-east of the treehouse.
     station: { x: 1420, y: 1195 },
-    challenges: [{ id: 'rounds-1', game: 'rounds', name: 'Morning Rounds', blurb: 'Six chores, any order. Eggs go to the kitchen last.' }],
+    challenges: [{ id: 'rounds-1', game: 'rounds', name: 'Morning Rounds', blurb: 'Six chores, any order. Plan your way round.' }],
   },
   {
     id: 'hunt',
@@ -226,13 +226,13 @@ export const HOWTO: Record<GameId, string[]> = {
   woodpile: [
     'Two steps, over and over. <b>1, split</b>: tap when the marker is in the <b>gold</b> (it lights up). Green is fine; miss and the axe sticks.',
     '<b>2, stack</b>: each piece slides along the rack. Tap when the line under it turns <b>green</b> over the glowing spot.',
-    'Gappy stacks wobble, and a wobbly row falls over.',
+    '<b>Neat</b> work earns the stars: gold splits and snug stacks. Gappy rows wobble and fall over.',
     'Mossy, mushroomy logs are rotten: tap <b>Toss rotten</b> instead of splitting them.',
   ],
   rounds: [
-    'Six chores around the homestead. Do them <b>in any order</b>, as fast as you can.',
+    'Six chores around the homestead. Do them <b>in any order</b>, as fast as you can. On foot.',
     'Walk into a glowing ring and tap the button to do the chore.',
-    'The eggs go to the kitchen, so collect them first.',
+    'The eggs go to the kitchen, so collect them first. <b>Plan the shortest way round</b>: the order matters more than hurrying.',
     'Numbered arrows at the screen edge point to chores you can do next.',
   ],
   putt: [
@@ -251,7 +251,7 @@ export const HOWTO: Record<GameId, string[]> = {
     'Three puzzles a round. Fewer moves is better: finish at <b>par</b> for three stars.',
     '<b>Hay Loft</b>: drag a bale along its length. Clear a way and slide the <b>red wagon</b> out the door on the right.',
     '<b>Water Line</b>: tap a pipe to turn it. Join the <b>pump</b> to every <b>trough</b> and the water runs.',
-    'Stuck? <b>Start this one over</b> puts the pieces back (the moves still count).',
+    'Stuck? <b>Start this one over</b> puts the pieces back and the count back to nothing, so work it out and then do it clean.',
   ],
   barrels: [
     'Start at the gate. Run to the <b>glowing barrel</b> and go all the way <b>round</b> it, then the next.',
@@ -260,22 +260,22 @@ export const HOWTO: Record<GameId, string[]> = {
     'This one is on foot. Mom says rides are cheating.',
   ],
   seek: [
-    'Someone is hiding <b>somewhere on the homestead</b>. Walk around and find them.',
+    'Someone is hiding <b>somewhere on the homestead</b>. Walk around and find them. No rides.',
     'The card at the top says if you are getting <b>warmer</b> or <b>colder</b>.',
     'Stuck? <b>Ask Axle</b> to sniff them out. It adds twenty seconds.',
     'Three rounds. They only show up once you are close, so check behind things.',
   ],
   hoops: [
     '<b>Pull back and down</b> anywhere on the screen, then <b>let go</b> to shoot. Pull further for a harder shot.',
-    'The dots show the start of the arc. Send it <b>up and over</b> so it drops in from above.',
+    'The dots show the start of the arc, and the <b>faint dots</b> are your last shot from that spot. Send it <b>up and over</b> so it drops in from above.',
     'Off the backboard counts. A <b>swish</b> that touches nothing on the way is worth one more.',
     'The two far spots are worth three.',
   ],
   volley: [
     '<b>Drag left and right</b> to move. Stand on the gold mark and the bump happens by itself.',
-    'Where the ball meets you aims it: <b>in front of you</b> it goes long and flat, <b>behind you</b> it drops just over the net.',
-    'Right overhead is a high return to the middle. It goes straight to them, and they will jump and hit it back hard.',
-    'A ball on your sand, or one you send past the rope, is their point. Win for a star, win by plenty for three.',
+    'Step to aim. The <b>chalk cross</b> on their side shows where your return will land: ball <b>in front of you</b> goes long, <b>behind you</b> drops short.',
+    'Put the cross <b>away from them</b>. Straight at them, and they jump and smash it back.',
+    'A ball on your sand, or one you send past the rope, is their point. Give away as few as you can.',
   ],
   batting: [
     '<b>Tap</b> to swing. That is all there is to it.',
@@ -285,7 +285,7 @@ export const HOWTO: Record<GameId, string[]> = {
   ],
   passing: [
     'Every play starts with the routes chalked on the grass. Then everyone runs.',
-    '<b>Tap the spot</b> where the ball should come down. A long throw hangs in the air, so aim for where the runner is <b>going</b>.',
+    '<b>Tap the spot</b> where the ball should come down. A long throw hangs in the air, so aim for where the runner is <b>going</b>. A miss tells you if it was behind or too far ahead.',
     'A ball that lands nearer a dog than a runner belongs to the dog.',
     'Stars are for catches. Deep ones and touchdowns score more points.',
   ],

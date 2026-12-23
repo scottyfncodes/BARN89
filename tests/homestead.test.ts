@@ -816,3 +816,17 @@ describe('getting around', () => {
     expect(Math.hypot(fly.x - fly.home.x, fly.y - fly.home.y)).toBeLessThan(45);
   });
 });
+
+describe('finding places against the clock', () => {
+  it('waits until the clock is off, so no card covers the race', () => {
+    const h = fresh();
+    const d = shared.map.discoveries.find((x) => !x.wet && !h.discovered.has(x.id))!;
+    h.startSeek();
+    h.teleport(d.x, d.y);
+    const found = (ev: HubEvent[]) => ev.some((e) => e.type === 'discover' && e.id === d.id);
+    expect(found(run(h, 1))).toBe(false);
+    h.endMission();
+    h.teleport(d.x, d.y);
+    expect(found(run(h, 1))).toBe(true);
+  });
+});

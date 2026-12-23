@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { Rng } from '../src/core/math';
 import { BATTING_ROUNDS, BattingGame, gradeSwing, SWING_T, WINDOWS } from '../src/games/sports/batting';
 import { BALL_R, COURT_W, HOOPS_ROUNDS, HoopsGame, RIM, SPOTS, type HoopsEvent } from '../src/games/sports/hoops';
 import { alongRoute, CATCH_R, FIELD, hangTime, PASSING_ROUNDS, PassingGame, routeLength, routePoints, type PassingEvent, type RouteName } from '../src/games/sports/passing';
-import { HALF, NET_H, REACH, VOLLEY_ROUNDS, VolleyGame, type VolleyEvent } from '../src/games/sports/volley';
+import { AIM_R, HALF, NET_H, REACH, VOLLEY_ROUNDS, VolleyGame, type VolleyEvent } from '../src/games/sports/volley';
 
 const DT = 1 / 60;
 /** The phase as plain text: these loops step the game, so TypeScript's narrowing would be wrong. */
@@ -117,6 +118,29 @@ describe('Barn Hoops', () => {
 });
 
 /* ------------------------------------------------------------------------------------------ */
+describe('Barn Hoops, learning the range', () => {
+  it('a miss says short, long or low, and the last shot stays up to adjust from until you move', () => {
+    for (const [deg, power, how] of [[55, 0.12, 'short'], [55, 1, 'long'], [20, 1, 'low']] as const) {
+      const g = new HoopsGame(HOOPS_ROUNDS[0]);
+      const a = (deg * Math.PI) / 180;
+      g.shoot(Math.cos(a), Math.sin(a), power);
+      const ev: HoopsEvent[] = [];
+      for (let i = 0; i < 600 && !ev.some((e) => e.type === 'miss'); i++) {
+        g.step(DT);
+        ev.push(...g.drainEvents());
+      }
+      expect(ev.find((e) => e.type === 'miss')).toEqual({ type: 'miss', how });
+      expect(g.lastShot?.power).toBe(power);
+      // The second ball from here, then on to the next spot.
+      for (let i = 0; i < 600 && g.phase !== 'aim'; i++) g.step(DT);
+      g.shoot(Math.cos(a), Math.sin(a), power);
+      for (let i = 0; i < 900 && g.spot === 0; i++) g.step(DT);
+      expect(g.lastShot).toBeNull();
+    }
+  });
+});
+
+/* ------------------------------------------------------------------------------------------ */
 describe('Arena Volleyball', () => {
   /** Plays a whole game with a rule for where to stand relative to the mark on the sand. */
   function play(round: number, stand: (g: VolleyGame, n: number) => number | null): { g: VolleyGame; events: VolleyEvent[] } {
@@ -141,10 +165,61 @@ describe('Arena Volleyball', () => {
     expect(g.score.them).toBe(5);
   });
 
-  it('can be won just by getting under the ball every time', () => {
-    for (const round of [0, 1]) {
-      const { g } = play(round, (v) => v.landingX);
-      expect(g.result!.won, `round ${round}`).toBe(true);
+  it('the friendly game can be won just by getting under the ball every time', () => {
+    expect(play(0, (v) => v.landingX).g.result!.won).toBe(true);
+  });
+
+  it('is mastered by sending it away from them: that gives up fewer points than standing under it', () => {
+    /** A player a step off the mark now and then, over many different games. */
+    const conceded = (place: boolean) => {
+      let them = 0;
+      for (let seed = 1; seed <= 24; seed++) {
+        const g = new VolleyGame(VOLLEY_ROUNDS[1]);
+        g.reset(seed * 7919);
+        const slip = new Rng(seed);
+        let mark = 0;
+        let off = 0;
+        let wait = 0;
+        for (let i = 0; i < 60 * 600 && g.phase !== 'complete'; i++) {
+          if (g.landingX !== mark) {
+            mark = g.landingX;
+            off = slip.range(-7, 7);
+            wait = 0.2;
+          }
+          wait -= DT;
+          const side = place ? (g.them.x > 110 ? 0.8 : -0.8) * AIM_R : 0;
+          const want = wait > 0 ? g.you.x : mark < 0 ? mark + side + off : -110;
+          g.step(DT, Math.max(-1, Math.min(1, (want - g.you.x) / 6)));
+        }
+        them += g.score.them;
+      }
+      return them / 24;
+    };
+    const placing = conceded(true);
+    expect(placing).toBeLessThan(1.5);
+    expect(conceded(false)).toBeGreaterThan(placing * 1.5);
+  });
+
+  it('shows where the return will land, and that is where it lands', () => {
+    for (const o of [-0.8, 0, 0.8]) {
+      const g = new VolleyGame(VOLLEY_ROUNDS[0]);
+      let shown: number | null = null;
+      for (let i = 0; i < 60 * 30; i++) {
+        const want = g.landingX < 0 ? g.landingX - o * AIM_R : g.you.x;
+        const mark = g.returnX;
+        g.step(DT, Math.max(-1, Math.min(1, (want - g.you.x) / 6)));
+        if (g.drainEvents().some((e) => e.type === 'hit' && e.by === 'you')) {
+          shown = mark;
+          break;
+        }
+      }
+      expect(shown, `o=${o}`).not.toBeNull();
+      // Nobody home over there: let it drop.
+      for (let i = 0; i < 60 * 5 && !g.drainEvents().some((e) => e.type === 'point'); i++) {
+        g.them.x = 1000;
+        g.step(DT, 0);
+      }
+      expect(Math.abs(g.ball.x - shown!), `o=${o}`).toBeLessThan(8);
     }
   });
 
@@ -192,7 +267,7 @@ describe('Arena Volleyball', () => {
     const { g } = play(0, (v) => v.landingX);
     const { you, them } = g.score;
     expect(you).toBe(5);
-    expect(g.result!.stars).toBe(them <= 0 ? 3 : them <= 2 ? 2 : 1);
+    expect(g.result!.stars).toBe(them <= VOLLEY_ROUNDS[0].allow[0] ? 3 : them <= VOLLEY_ROUNDS[0].allow[1] ? 2 : 1);
   });
 });
 
@@ -231,6 +306,29 @@ describe('Batting Practice', () => {
     expect(g.homers).toBe(0);
     // Ten singles: on base every time, which is one star and no more.
     expect(g.result!.stars).toBe(1);
+  });
+
+  it('pitches the same set in a new order each go, so it is the timing that gets learned', () => {
+    const order = (seed: number) => {
+      const g = new BattingGame(BATTING_ROUNDS[0]);
+      g.reset(seed);
+      const kinds: string[] = [];
+      let n = -1;
+      for (let i = 0; i < 60 * 120 && g.phase !== 'complete'; i++) {
+        if (g.phase === 'pitch' && g.pitch !== n) {
+          n = g.pitch;
+          kinds.push(g.kind);
+        }
+        g.step(DT);
+      }
+      return kinds;
+    };
+    const a = order(1);
+    const b = order(2);
+    expect(a).toHaveLength(10);
+    expect(a).not.toEqual(b);
+    expect([...a].sort()).toEqual([...b].sort());
+    expect([...a].sort().join()).toBe('change,change,change,change,fast,fast,fast,fast,lob,lob');
   });
 
   it('never swinging is ten strikes and no stars', () => {
@@ -307,6 +405,8 @@ describe('Go Long', () => {
     const ev: PassingEvent[] = [];
     while (ph(g) === 'air') { g.step(DT); ev.push(...g.drainEvents()); }
     expect(ev.some((e) => e.type === 'catch')).toBe(false);
+    // And it says why, to lead them more next time.
+    expect(ev.find((e) => e.type === 'drop')).toEqual({ type: 'drop', receiver: 0, miss: 'behind' });
   });
 
   it('leading a receiver wins the round, and every play has someone a dog cannot cover', () => {

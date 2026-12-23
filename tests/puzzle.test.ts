@@ -163,7 +163,7 @@ describe('a round of Barn Puzzles', () => {
     expect(scorePuzzles([{ moves: 14, par: 10 }], ['a']).stars).toBe(1);
   });
 
-  it('starting a board over puts the pieces back but keeps the count', () => {
+  it('starting a board over puts the pieces and the count back, so a board worked out can be done at par', () => {
     const g = new PuzzleGame(PUZZLE_ROUNDS[0]);
     const before = JSON.stringify(g.pieces);
     const p = g.pieces.find((q) => q.kind === 'bale' && slideRange(g.pieces, q).some((n) => n > 0))!;
@@ -171,6 +171,6 @@ describe('a round of Barn Puzzles', () => {
     g.slide(p.id, back > 0 ? -1 : 1);
     g.retry();
     expect(JSON.stringify(g.pieces)).toBe(before);
-    expect(g.moves).toBe(1);
+    expect(g.moves).toBe(0);
   });
 });
