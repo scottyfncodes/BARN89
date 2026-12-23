@@ -1,11 +1,11 @@
+import { companion, onlooker } from '../content/activities';
 import type { FamilyId, HatKind } from '../content/cast';
 import { BattingGame, type BattingEvent, type BattingRound } from '../games/sports/batting';
 import { BattingView } from '../games/sports/battingView';
-import { partner } from '../games/sports/draw';
 import { ICONS } from './dom';
 import type { GameScene, SceneContext, SceneResult } from './scene';
 
-/** Batting Practice: Dad pitches in the arena, you swing. */
+/** Batting Practice: in the arena with Dad and Jay. One pitches, one is in the field, you swing. */
 export class BattingScene implements GameScene {
   readonly challenge: string;
   readonly game: BattingGame;
@@ -25,9 +25,10 @@ export class BattingScene implements GameScene {
     this.challenge = round.id;
     this.game = new BattingGame(round);
     this.view = new BattingView(ctx.canvas, this.game);
-    this.pitcher = partner('jason', who, 'jay');
+    this.pitcher = companion(round.id, who);
     this.view.batter = who;
     this.view.pitcher = this.pitcher;
+    this.view.fielder = onlooker(round.id, who);
     this.view.hat = hat;
   }
 

@@ -298,6 +298,10 @@ async function portrait() {
     await b89(page, ([x, y]) => window.__b89.hub.teleport(x, y), [x, y]);
     await page.waitForTimeout(300);
     check(`the ${id} station offers its game`, (await b89(page, () => window.__b89.hub.nearStation?.id)) === id);
+    // The right person asks (Grandpa is exploring here).
+    const asks = { hoops: 'Natalie', passing: 'Jay', volley: 'Natalie', batting: 'Dad', fishing: 'Dad' }[id];
+    const line = await b89(page, () => document.getElementById('prompt-line').textContent);
+    check(`the ${id} station is ${asks}'s`, line.startsWith(asks), line);
   }
   // Barn Hoops: pull back and down, let go, and the ball is in the air.
   await b89(page, () => window.__b89.startChallenge('hoops-1'));
@@ -554,7 +558,7 @@ async function seasons() {
   const { page, ctx, errors } = await newPage(devices['iPhone 13']);
   await page.goto(`${BASE}?date=2026-12-24T19:00`);
   await page.waitForTimeout(600);
-  check('the tag says Merry Christmas in December', (await page.textContent('#gift-title')) === 'Merry Christmas');
+  check('the tag says Merry Christmas in December', (await page.textContent('#gift-title')) === 'Merry Christmas!');
   await unwrap(page, 0);
   await tap(page, '#play-btn');
   await page.waitForTimeout(500);
@@ -825,7 +829,7 @@ async function landscape() {
   await page.goto(`${BASE}?date=2026-07-04T10:00`);
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${OUT}/l-gift.png` });
-  check('landscape: the tag drops the Christmas greeting out of season', (await visible(page, '#gift')) && (await page.textContent('#gift-title')) !== 'Merry Christmas');
+  check('landscape: the tag drops the Christmas greeting out of season', (await visible(page, '#gift')) && (await page.textContent('#gift-title')) !== 'Merry Christmas!');
   await unwrap(page, 1);
   await page.screenshot({ path: `${OUT}/l-title.png` });
   const fits = await page.evaluate(() => {

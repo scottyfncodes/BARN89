@@ -38,6 +38,8 @@ import {
   challenge as challengeDef,
   FAMILY_ROUND_TIE,
   FAMILY_ROUND_WINS,
+  hostFor,
+  hostNames,
   HOWTO,
   isUnlocked,
   MAX_STARS,
@@ -1290,11 +1292,12 @@ function updatePrompt(): void {
   if (id !== lastStation) {
     lastStation = id;
     if (a) {
-      const who = FAMILY[a.who];
+      const host = hostFor(a, hub.explorer);
+      const who = FAMILY[host];
       $('prompt-who').textContent = a.title;
       // Who you are changes how they say hello.
-      const hello = greeting(a.who, hub.explorer, sky.part);
-      $('prompt-line').textContent = hub.explorer === a.who ? `${who.name}, this one is yours. Ready?` : `${who.name}: "${hello ? `${hello} ` : ''}${a.line}"`;
+      const hello = greeting(host, hub.explorer, sky.part);
+      $('prompt-line').textContent = hub.explorer === host ? `${who.name}, this one is yours. Ready?` : `${who.name}: "${hello ? `${hello} ` : ''}${a.line}"`;
       const st = activityStars(store.data, a.id);
       $('prompt-stars').innerHTML = `${starSvg(st.got > 0, 14)} ${st.got}/${st.max}`;
       requestAnimationFrame(() => paintPortrait($<HTMLCanvasElement>('prompt-face'), who.look, { wave: true }));
@@ -1742,7 +1745,7 @@ function buildBoard(): void {
     const best = Math.max(0, ...a.challenges.map((ch) => s.best[ch.id] ?? 0));
     const info = document.createElement('div');
     info.className = 'board-info';
-    info.innerHTML = `<b>${a.title}</b><small>with ${who.name}</small><span class="chals">${chalChips(a.challenges)}</span>${best ? `<small>Best score ${best}</small>` : ''}`;
+    info.innerHTML = `<b>${a.title}</b><small>with ${hostNames(a)}</small><span class="chals">${chalChips(a.challenges)}</span>${best ? `<small>Best score ${best}</small>` : ''}`;
     const b = document.createElement('button');
     b.className = 'go-btn';
     b.textContent = st.got ? 'Play' : 'Try it';
@@ -1991,9 +1994,9 @@ $('map-canvas').addEventListener('click', (e) => {
 function openIntro(id: GameId): void {
   const a = activity(id);
   introActivity = id;
-  const who = FAMILY[a.who];
+  const who = FAMILY[hostFor(a, hub.explorer)];
   $('intro-title').textContent = a.title;
-  $('intro-who').textContent = `with ${who.name}: "${a.line}"`;
+  $('intro-who').textContent = a.also ? `with ${hostNames(a)}. ${who.name}: "${a.line}"` : `with ${who.name}: "${a.line}"`;
   requestAnimationFrame(() => paintPortrait($<HTMLCanvasElement>('intro-face'), who.look, { wave: true }));
   // Default to the first unlocked challenge without three stars.
   const unlocked = a.challenges.filter((c) => isUnlocked(store.data, c.id));

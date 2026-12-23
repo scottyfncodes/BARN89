@@ -9,6 +9,7 @@ import { arenaBackdrop, ballShadow, baseball, bat, Calls, fromLocal, SideStage, 
 const AXLE = DOGS.find((d) => d.id === 'axle')!;
 const BATTER_X = 50;
 const PITCHER_X = 246;
+const FIELDER_X = 204;
 /** Where bat meets ball, over the plate. */
 const CONTACT = { x: 82, y: 30 };
 const BALL_R = 4.6;
@@ -27,6 +28,8 @@ export class BattingView {
   insetTop = 0;
   batter: FamilyId = 'jay';
   pitcher: FamilyId = 'jason';
+  /** Out in the field behind the pitcher, when there's a third. */
+  fielder: FamilyId | null = null;
   hat: HatKind | undefined;
   private ctx: Ctx;
   private stage: SideStage;
@@ -192,6 +195,9 @@ export class BattingView {
     ctx.fill();
     ctx.stroke();
     for (const bx of [268, 273.5, 276.5]) baseball(ctx, bx, -16.5 - (bx === 273.5 ? 2 : 0), 3.4, bx);
+
+    // Whoever isn't pitching, back by the fence.
+    if (this.fielder) drawPerson(ctx, FAMILY[this.fielder].look, { x: FIELDER_X, y: -24, faceX: -1, speed01: 0, walkPhase: 0, clock: this.clock + 1.7, action: this.cheerT > 0 ? 'cheer' : 'none' });
 
     // Axle, by the fence, ready to fetch.
     const a = this.axle;

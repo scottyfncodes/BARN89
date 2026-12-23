@@ -1,5 +1,5 @@
 import type { SaveData } from '../core/save';
-import type { FamilyId, HatKind } from './cast';
+import { FAMILY, type FamilyId, type HatKind } from './cast';
 import { BIKES, RIDE_IDS, RIDES, rideForRace, rideOf, type RideId, type WheelsId } from './rides';
 import { SPECIES_COUNT } from './wildlife';
 
@@ -10,12 +10,18 @@ export interface Challenge {
   game: GameId;
   name: string;
   blurb: string;
+  /** Who takes the other part in this round, when it isn't the activity's `who`. */
+  lead?: FamilyId;
 }
 
 export interface Activity {
   id: GameId;
   title: string;
   who: FamilyId;
+  /** Someone who runs it with them. */
+  also?: FamilyId;
+  /** Who sits in when the one person who runs it is the one playing. */
+  standIn?: FamilyId;
   /** What the character says when you walk up. */
   line: string;
   /** Where they stand on the homestead. */
@@ -145,8 +151,9 @@ export const ACTIVITIES: Activity[] = [
   {
     id: 'hoops',
     title: 'Barn Hoops',
-    who: 'grandpa',
-    line: 'Hung a hoop in the old barn. Keeps me young! Shoot a few with me?',
+    who: 'natalie',
+    standIn: 'jay',
+    line: "There's a hoop up in the old barn. You shoot, I'll get the rebounds.",
     // At the big door of Barn 89: the hoop is inside.
     station: { x: 1642, y: 2782 },
     fixed: true,
@@ -159,6 +166,7 @@ export const ACTIVITIES: Activity[] = [
     id: 'passing',
     title: 'Go Long',
     who: 'jay',
+    also: 'jason',
     line: "I'll go long. Just put it where I'm going to be.",
     // On the grass behind Barn 89, east of the string lights.
     station: { x: 1952, y: 2806 },
@@ -172,33 +180,36 @@ export const ACTIVITIES: Activity[] = [
     id: 'volley',
     title: 'Arena Volleyball',
     who: 'natalie',
+    also: 'megan',
     line: 'The arena sand is perfect for volleyball. First to five?',
     // By the net in the south-west corner of the arena.
     station: { x: 1492, y: 1998 },
     fixed: true,
     challenges: [
       { id: 'volley-1', game: 'volley', name: 'First to Five', blurb: 'A friendly game. Get under the ball and send it back.' },
-      { id: 'volley-2', game: 'volley', name: 'First to Seven', blurb: 'A longer game against quicker feet and flatter returns.' },
+      { id: 'volley-2', game: 'volley', name: 'First to Seven', blurb: 'A longer game against quicker feet and flatter returns.', lead: 'megan' },
     ],
   },
   {
     id: 'batting',
     title: 'Batting Practice',
     who: 'jason',
+    also: 'jay',
     line: "Grab a bat. I'll pitch, you swing.",
     // Home plate, in the north-east corner of the arena.
     station: { x: 1930, y: 1576 },
     fixed: true,
     challenges: [
       { id: 'batting-1', game: 'batting', name: 'Ten Pitches', blurb: 'Fastballs, changeups and the odd slow lob. Count the bases.' },
-      { id: 'batting-2', game: 'batting', name: 'Over the Fence', blurb: 'Twelve pitches, and only home runs count.' },
+      { id: 'batting-2', game: 'batting', name: 'Over the Fence', blurb: 'Twelve pitches, and only home runs count.', lead: 'jay' },
     ],
   },
   {
     id: 'fishing',
     title: 'Creek Fishing',
-    who: 'grandpa',
-    line: "They're biting down at the creek. Grab a pole?",
+    who: 'jason',
+    standIn: 'jay',
+    line: "I've got a can of worms and nowhere to be. Grab a pole?",
     // On the bank of the fishing hole, down the trail past the creek shed (see FISHING_HOLE in world/ranch.ts).
     station: { x: 462, y: 2534 },
     fixed: true,
@@ -317,6 +328,35 @@ export const ALL_CHALLENGES: Challenge[] = ACTIVITIES.flatMap((a) => a.challenge
 
 export function activity(id: GameId): Activity {
   return ACTIVITIES.find((a) => a.id === id)!;
+}
+
+/** Everyone who runs an activity. */
+export function hosts(a: Activity): FamilyId[] {
+  return a.also ? [a.who, a.also] : [a.who];
+}
+
+/** Their names, for the board and the intro card. */
+export function hostNames(a: Activity): string {
+  return hosts(a).map((h) => FAMILY[h].name).join(' and ');
+}
+
+/** Who asks you to play: one of the two who isn't you, if there are two. */
+export function hostFor(a: Activity, explorer: FamilyId): FamilyId {
+  return hosts(a).find((h) => h !== explorer) ?? a.who;
+}
+
+/** Who takes the other part in a round: its lead, or whoever else runs it (or sits in) when that's you. */
+export function companion(challengeId: string, playing: FamilyId): FamilyId {
+  const c = challenge(challengeId);
+  const a = activity(c.game);
+  return [c.lead, ...hosts(a), a.standIn].find((h) => h && h !== playing) ?? a.who;
+}
+
+/** The other one who runs it, along for the round when neither of the two is you. */
+export function onlooker(challengeId: string, playing: FamilyId): FamilyId | null {
+  const all = hosts(activity(challenge(challengeId).game));
+  if (all.length < 2 || all.includes(playing)) return null;
+  return all.find((h) => h !== companion(challengeId, playing)) ?? null;
 }
 
 export function challenge(id: string): Challenge {

@@ -1,11 +1,11 @@
+import { companion, onlooker } from '../content/activities';
 import { FAMILY, type FamilyId, type HatKind } from '../content/cast';
-import { partner } from '../games/sports/draw';
 import { VolleyGame, type VolleyEvent, type VolleyRound } from '../games/sports/volley';
 import { VolleyView } from '../games/sports/volleyView';
 import { ICONS } from './dom';
 import type { GameScene, SceneContext, SceneResult } from './scene';
 
-/** Arena Volleyball: one against one over a net on the arena sand. */
+/** Arena Volleyball: one against one over a net on the arena sand, Natalie or Mom on the other side. */
 export class VolleyScene implements GameScene {
   readonly challenge: string;
   readonly game: VolleyGame;
@@ -22,9 +22,10 @@ export class VolleyScene implements GameScene {
     this.challenge = round.id;
     this.game = new VolleyGame(round);
     this.view = new VolleyView(ctx.canvas, this.game);
-    this.other = partner('natalie', who, 'megan');
+    this.other = companion(round.id, who);
     this.view.you = who;
     this.view.them = this.other;
+    this.view.watching = onlooker(round.id, who);
     this.view.hat = hat;
   }
 
