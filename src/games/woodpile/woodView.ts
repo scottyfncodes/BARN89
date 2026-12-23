@@ -523,10 +523,19 @@ export class WoodView {
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
-    ctx.font = '800 10px ui-rounded, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(59,42,32,0.6)';
-    ctx.fillText('burn pile', px, by + 12);
+    // On a phone the round Toss rotten button sits right on the pile while a log is up, so its name waits.
+    const aiming = g.phase === 'aim' || g.phase === 'ready' || g.phase === 'arrive';
+    if (!aiming || px + 30 < (this.vw - 95) / L.s) {
+      // Outlined like the map's names, so it still reads once the grass goes dark at sundown.
+      ctx.font = '800 11px ui-rounded, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,248,233,0.85)';
+      ctx.strokeText('burn pile', px, by + 13);
+      ctx.fillStyle = C.ink;
+      ctx.fillText('burn pile', px, by + 13);
+    }
     // Stump.
     ctx.beginPath();
     ctx.ellipse(cx + 4, by + 4, 46, 9, 0, 0, Math.PI * 2);
