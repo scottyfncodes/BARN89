@@ -904,7 +904,7 @@ function drawPole(ctx: Ctx, x: number, y: number, lift: number, carried: boolean
   ctx.stroke();
   if (carried) return;
   // The person's feet are at 0, and the water is below that on the bank.
-  const by = 46 - lift * 40 + Math.sin(clock * 2.2) * 0.8;
+  const by = 58 - lift * 52 + Math.sin(clock * 2.2) * 0.8;
   ctx.beginPath();
   ctx.moveTo(tip.x, tip.y);
   ctx.lineTo(tip.x, by - 3);
