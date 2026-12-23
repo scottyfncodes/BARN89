@@ -2,6 +2,8 @@
 const EVERY = 1;
 /** The smallest change (0..255, any channel) worth showing, so the strip doesn't shimmer as you walk. */
 const STEP = 8;
+/** Where the color is kept between launches (read in index.html). */
+const KEPT = 'barn89.edge';
 /** Samples across the top of the scene. */
 const SAMPLES = 8;
 
@@ -9,9 +11,13 @@ const SAMPLES = 8;
  * Some iPhones keep the status bar strip for themselves, even for a Home Screen app that asks for
  * the whole screen, and fill it with the page's theme color. This keeps that color the same as
  * the top edge of whatever is on screen: winter grass, a night sky, the arena sand.
+ *
+ * Some of those iPhones only look at the color once, at launch. So the homestead's color, where
+ * most of the time is spent, is remembered, and index.html starts the next launch with it.
  */
 export class EdgeTint {
   private readonly small = document.createElement('canvas');
+  private readonly app = document.getElementById('app')!;
   private readonly meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   private wait = 0;
   private from: HTMLCanvasElement | null = null;
@@ -22,7 +28,8 @@ export class EdgeTint {
     this.small.height = 1;
   }
 
-  update(dt: number, scene: HTMLCanvasElement): void {
+  /** `keep`: remember this color for the next launch. */
+  update(dt: number, scene: HTMLCanvasElement, keep: boolean): void {
     this.wait -= dt;
     if (this.wait > 0 && scene === this.from) return;
     this.wait = EVERY;
@@ -39,11 +46,20 @@ export class EdgeTint {
       for (let c = 0; c < 3; c++) sum[c] += px[i + c];
     }
     const next = sum.map((v) => Math.round(v / SAMPLES));
+    const color = `#${next.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    if (keep) {
+      try {
+        localStorage.setItem(KEPT, color);
+      } catch {
+        // Private browsing: the next launch starts with the usual color.
+      }
+    }
     if (next.every((v, c) => Math.abs(v - this.shown[c]) < STEP)) return;
     this.shown = next;
-    const color = `rgb(${next.join(', ')})`;
     this.meta?.setAttribute('content', color);
     document.documentElement.style.backgroundColor = color;
     document.body.style.backgroundColor = color;
+    // Newer Safari ignores the theme color and looks for a fixed element touching the top edge.
+    this.app.style.backgroundColor = color;
   }
 }

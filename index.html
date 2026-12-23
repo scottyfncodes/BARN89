@@ -3,7 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#86c051" />
+    <!-- The status bar strip's color. Some iPhones read it only at launch, so the homestead's last color (edgeTint.ts) goes in before anything paints. -->
+    <script>
+      (function () {
+        var c = null;
+        try { c = localStorage.getItem('barn89.edge'); } catch (e) { /* private browsing */ }
+        if (!/^#[0-9a-f]{6}$/.test(c || '')) c = '#aea67d';
+        document.write('<meta name="theme-color" content="' + c + '">');
+        document.documentElement.style.backgroundColor = c;
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
