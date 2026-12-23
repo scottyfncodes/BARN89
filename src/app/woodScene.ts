@@ -12,8 +12,8 @@ export class WoodScene implements GameScene {
   private tossBtn = $('toss-btn');
   private taps = 0;
   private readonly hold = new HitStop();
-  /** A perfect swing is on its way down. */
-  private biting = false;
+  /** A chop whose axe is still on its way down: it shows when it lands. */
+  private falling: WoodEvent | null = null;
 
   constructor(
     private readonly ctx: SceneContext,
@@ -47,7 +47,7 @@ export class WoodScene implements GameScene {
     this.game.reset(1 + Math.floor(Math.random() * 1e9));
     this.taps = 0;
     this.hold.clear();
-    this.biting = false;
+    this.falling = null;
   }
 
   resize(w: number, h: number, dpr: number, insetTop: number): void {
@@ -65,19 +65,20 @@ export class WoodScene implements GameScene {
     }
     g.step(dt);
     for (const e of g.drainEvents()) this.handle(e);
-    // The hold comes as the axe bites, not as it starts to fall.
-    if (this.biting && g.phaseT >= AXE_DOWN - 1e-6) {
-      this.biting = false;
-      this.hold.start(HOLD.perfectChop);
+    // Chips fly as the axe bites, not as it starts to fall, and a perfect one holds there a beat.
+    if (this.falling && g.phaseT >= AXE_DOWN - 1e-6) {
+      this.view.handleEvent(this.falling);
+      this.falling = null;
+      if (g.lastGrade === 'perfect') this.hold.start(HOLD.perfectChop);
     }
   }
 
   private handle(e: WoodEvent): void {
     const { sfx, toast, hud } = this.ctx;
-    this.view.handleEvent(e);
+    if (e.type === 'chop') this.falling = e;
+    else this.view.handleEvent(e);
     switch (e.type) {
       case 'chop':
-        this.biting = e.grade === 'perfect';
         if (e.grade === 'miss') sfx.thud();
         else {
           sfx.chop(e.grade === 'perfect' ? 1 : 0.4);
