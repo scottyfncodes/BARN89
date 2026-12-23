@@ -1592,6 +1592,27 @@ body[data-scene='treehouse'] #hud {
 .stat .dot:has(+ #score:empty) {
   display: none;
 }
+/* Upright phones: the score goes under the clock, so neither is cut short beside a long counter. */
+@media (max-width: 480px) {
+  #hud .stat {
+    display: grid;
+    gap: 3px;
+    min-height: 44px;
+    padding: 4px 13px;
+    align-content: center;
+    justify-items: center;
+  }
+  #hud .stat .dot {
+    display: none;
+  }
+  #hud #score {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  #hud #score:empty {
+    display: none;
+  }
+}
 
 @media (orientation: landscape) and (max-height: 500px) {
   .title-panel #hero {

@@ -32,6 +32,7 @@ try {
   await offline();
   await wilderness();
   await landscape();
+  await longScores();
 } finally {
   await browser.close();
   await server.close();
@@ -821,6 +822,35 @@ async function wilderness() {
     await page.screenshot({ path: `${OUT}/p-${name}.png` });
   }
   check('wilderness: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
+/** The longest a game's clock and score get, on a narrow iPhone: both have to be readable in full. */
+async function longScores() {
+  const { page, ctx, errors } = await newPage(devices['iPhone SE']);
+  await page.setViewportSize({ width: 375, height: 547 });
+  await page.addInitScript(() => localStorage.setItem('barn89.save.v1', JSON.stringify({ v: 1, explorer: 'natalie', seen: ['gift', 'welcome', 'homescreen', 'persist'] })));
+  await page.goto(BASE);
+  await page.waitForTimeout(500);
+  await page.click('#play-btn');
+  const longest = { 'woodpile-1': ['1:34', '100% neat'], 'kitten-1': ['12:34', '2450 pts'], 'mower-1': ['2:30 left', '+15s'], 'putt-1': ['Par 3 · +12', '14 strokes'], 'puzzle-1': ['Par 24', '136 moves'] };
+  for (const [id, text] of Object.entries(longest)) {
+    await b89(page, (c) => window.__b89.startChallenge(c), id);
+    await page.waitForTimeout(150);
+    const cut = await page.evaluate((text) => {
+      // Paused, so the game doesn't write its own numbers back.
+      window.__b89.pauseGame();
+      const els = ['time', 'score'].map((id) => document.getElementById(id));
+      els.forEach((el, i) => (el.textContent = text[i]));
+      const right = document.querySelector('#hud .stat').getBoundingClientRect();
+      const left = document.querySelector('#hud .objective').getBoundingClientRect();
+      const out = els.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible').map((el) => el.id);
+      if (right.left < left.right) out.push('overlap');
+      return out.join(', ');
+    }, text);
+    check(`narrow phone: clock and score fit in ${id}`, cut === '', cut);
+  }
+  check('narrow phone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }
 
