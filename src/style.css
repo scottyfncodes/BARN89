@@ -51,6 +51,20 @@ body {
   inset: 0;
 }
 
+/*
+ * iOS opens a Home Screen app one status bar short, and only gives it the rest of the screen once
+ * the page itself is as tall as the screen: a fixed body never is. 100vh is the full screen there
+ * (100% and 100dvh are the short height). #app stays fixed to whatever iOS makes visible, so
+ * nothing lands off screen when 100vh is the taller of the two.
+ */
+html.installed,
+html.installed body {
+  height: 100vh;
+}
+html.installed body {
+  position: static;
+}
+
 #app {
   position: fixed;
   inset: 0;

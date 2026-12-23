@@ -2,6 +2,7 @@ import './core/polyfill';
 import './style.css';
 import { KittenScene } from './app/kittenScene';
 import { $, formatTenths, Hint, setText, show, starRow, starSvg, Toast } from './app/dom';
+import { EdgeTint } from './app/edgeTint';
 import { Hero } from './app/hero';
 import { Hud } from './app/hud';
 import { paintMap, type MapHit } from './app/mapScreen';
@@ -370,6 +371,8 @@ function insetTop(): number {
 }
 
 function resize(): void {
+  // The installed page can be taller than the screen (style.css); the keyboard may leave it scrolled.
+  if (window.scrollY && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)) window.scrollTo(0, 0);
   // Fill the whole app area. On iPhone the visual viewport can come up shorter than the screen
   // (Safari's collapsed toolbar, the home indicator), which left a bare strip along the bottom.
   const box = $('app').getBoundingClientRect();
@@ -416,6 +419,8 @@ function placeToast(): void {
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 window.visualViewport?.addEventListener('resize', resize);
+// iOS can hand over the rest of the screen a moment after launch.
+new ResizeObserver(resize).observe($('app'));
 
 // --- No page scrolling, zooming or callouts during play --------------------------------------
 document.addEventListener(
@@ -2755,6 +2760,8 @@ void document.fonts?.load('800 20px "Rokkitt"').then(() => {
   hero.reset();
   hubView.repaintSigns();
 }, () => undefined);
+/** Colors whatever the phone keeps for itself (the status bar strip) to match the scene. */
+const edgeTint = new EdgeTint();
 /** `?fps`: the frame-rate overlay (ui/fpsMeter.ts). */
 const fpsMeter = new URLSearchParams(location.search).has('fps') ? new FpsMeter($('app')) : null;
 function frame(now: number): void {
@@ -2815,6 +2822,7 @@ function tick(now: number): void {
     if (!stack.length) hero.draw(hub.clock, reducedMotion, { light: sky.light, weather: sky.weather, season: hubView.season, holiday: seasonAt(clockNow()).christmas });
     if (!warmed) warmed = hubView.warm(hubView.cam.x, hubView.cam.y, 2) === 0;
   }
+  edgeTint.update(dt, mode === 'title' && !stack.length ? $<HTMLCanvasElement>('hero') : canvas);
   requestAnimationFrame(frame);
 }
 

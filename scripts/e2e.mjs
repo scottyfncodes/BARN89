@@ -24,6 +24,7 @@ const check = (name, ok, detail = '') => {
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
+  await installed();
   await portrait();
   await seasons();
   await christmasMorning();
@@ -122,6 +123,35 @@ async function holeOut(page, strokes) {
     }
   }, strokes);
   await page.waitForTimeout(250);
+}
+
+/** Opened from the Home Screen: the page is screen-tall, the game fills it, and the strip iOS keeps matches the scene. */
+async function installed() {
+  const { page, ctx, errors } = await newPage(devices['iPhone 13']);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await page.goto(`${BASE}?date=2026-12-23T10:00`);
+  await page.waitForTimeout(800);
+  await unwrap(page, 4);
+  await page.click('#play-btn');
+  await page.waitForTimeout(1500);
+  const layout = () =>
+    page.evaluate(() => {
+      const c = document.getElementById('game').getBoundingClientRect();
+      return { flow: getComputedStyle(document.body).position, page: document.body.offsetHeight, top: c.top, bottom: c.bottom, screen: window.innerHeight };
+    });
+  const full = (l) => l.flow === 'static' && l.page >= l.screen && l.top === 0 && l.bottom === l.screen;
+  let l = await layout();
+  check('installed: the game fills the screen', full(l), JSON.stringify(l));
+  const day = await page.evaluate(() => [document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).backgroundColor]);
+  check('installed: the status bar strip takes the color of the scene', day[0] !== '#86c051' && day[0] === day[1] && day[0] === day[2], day.join(' '));
+  await page.screenshot({ path: `${OUT}/p-installed.png` });
+  // iOS hands over the rest of the screen a moment after launch.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  l = await layout();
+  check('installed: the game grows with the screen', l.screen === 844 && full(l), JSON.stringify(l));
+  check('installed: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
 }
 
 async function portrait() {
