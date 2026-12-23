@@ -1,0 +1,216 @@
+{
+ "version": 1,
+ "product": "game",
+ "viewports": [
+  "phone",
+  "desktop"
+ ],
+ "shots": [
+  {
+   "id": "title",
+   "name": "Title card over the homestead",
+   "kind": "title",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    }
+   ],
+   "wait_for": {
+    "js": "!document.querySelector('#title').hidden && window.__b89.mode === 'title'"
+   }
+  },
+  {
+   "id": "homestead",
+   "name": "Christmas morning on the homestead",
+   "kind": "play",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    }
+   ],
+   "wait_for": {
+    "js": "window.__b89.mode === 'hub' && document.querySelector('#toast').classList.contains('show')"
+   }
+  },
+  {
+   "id": "first-present",
+   "name": "The lid comes off the first present",
+   "kind": "moment",
+   "moment": "first-present",
+   "steps": [
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "wait": 400
+    },
+    {
+     "eval": "setTimeout(() => document.querySelector('#gift-open').click(), 500)"
+    }
+   ],
+   "wait_for": {
+    "selector": "#gift.opening"
+   },
+   "sequence": {
+    "after_ms": 900
+   }
+  },
+  {
+   "id": "clean-split",
+   "name": "A perfect chop on the woodpile",
+   "kind": "moment",
+   "moment": "clean-split",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    },
+    {
+     "eval": "window.__b89.startChallenge('woodpile-1')"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "const g = window.__b89.game.game; g.meter = g.sweet; setTimeout(() => { g.meter = g.sweet; g.tap(); }, 500)"
+    }
+   ],
+   "wait_for": {
+    "js": "['swing','split'].includes(window.__b89.game.game.phase) && window.__b89.game.game.lastGrade === 'perfect'"
+   },
+   "sequence": {
+    "after_ms": 500
+   }
+  },
+  {
+   "id": "sun-down",
+   "name": "The sun goes down on the woodpile",
+   "kind": "fail",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    },
+    {
+     "eval": "window.__b89.startChallenge('woodpile-1')"
+    },
+    {
+     "eval": "const g = window.__b89.game.game; g.phase = 'aim'; g.elapsed = g.round.timeLimit"
+    }
+   ],
+   "wait_for": {
+    "js": "window.__b89.game.game.phase === 'celebrating' && document.querySelector('#toast').classList.contains('show')"
+   }
+  },
+  {
+   "id": "results",
+   "name": "Woodpile results card",
+   "kind": "results",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    },
+    {
+     "eval": "window.__b89.startChallenge('woodpile-1')"
+    },
+    {
+     "eval": "const g = window.__b89.game.game; g.phase = 'aim'; g.elapsed = g.round.timeLimit"
+    }
+   ],
+   "wait_for": {
+    "js": "!document.querySelector('#results').hidden"
+   }
+  },
+  {
+   "id": "board",
+   "name": "Ranch Activity Board",
+   "kind": "screen",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    },
+    {
+     "selector": ".hud-right [data-open=board]"
+    }
+   ],
+   "wait_for": {
+    "js": "!document.querySelector('#board').hidden"
+   }
+  },
+  {
+   "id": "menu",
+   "name": "Homestead menu",
+   "kind": "screen",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    },
+    {
+     "selector": ".hud-right [data-open=menu]"
+    }
+   ],
+   "wait_for": {
+    "js": "!document.querySelector('#menu').hidden"
+   }
+  },
+  {
+   "id": "map",
+   "name": "Map of the homestead",
+   "kind": "screen",
+   "steps": [
+    {
+     "eval": "localStorage.setItem('barn89.save.v1', JSON.stringify({v:1, explorer:'natalie', seen:['gift','welcome','homescreen','persist']}))"
+    },
+    {
+     "goto": "/?date=2026-12-25T10:00"
+    },
+    {
+     "selector": "#play-btn"
+    },
+    {
+     "selector": ".hud-right [data-open=map]"
+    }
+   ],
+   "wait_for": {
+    "js": "!document.querySelector('#map').hidden"
+   }
+  }
+ ]
+}

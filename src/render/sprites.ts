@@ -1047,6 +1047,41 @@ export function drawFencePiece(ctx: Ctx, f: FencePiece): void {
   if (f.postB) post(f.bx, f.by);
 }
 
+/**
+ * Fence pieces painted once and stamped after that: a straight run is the same piece over and over,
+ * and a picket fence is a couple of dozen strokes every few steps.
+ */
+export class FenceSprites {
+  private sprites = new Map<string, Sprite>();
+  constructor(private scale: number) {}
+
+  setScale(s: number): void {
+    if (Math.abs(s - this.scale) > 0.01) {
+      this.scale = s;
+      this.sprites.clear();
+    }
+  }
+
+  draw(ctx: Ctx, f: FencePiece): void {
+    const dx = Math.round((f.bx - f.ax) * 10) / 10;
+    const dy = Math.round((f.by - f.ay) * 10) / 10;
+    const key = `${f.style}:${dx}:${dy}:${f.postA}:${f.postB}`;
+    let s = this.sprites.get(key);
+    if (!s) {
+      // Room for the posts above and the shadow below and to the right.
+      const ax = 6 - Math.min(0, dx);
+      const ay = 26 - Math.min(0, dy);
+      const k = this.scale;
+      const { c, ctx: g } = makeCanvas((ax + Math.max(0, dx) + 9) * k, (ay + Math.max(0, dy) + 8) * k);
+      g.scale(k, k);
+      drawFencePiece(g, { ...f, ax, ay, bx: ax + dx, by: ay + dy });
+      s = { canvas: c, ax, ay, w: c.width / k, h: c.height / k, scale: k };
+      this.sprites.set(key, s);
+    }
+    ctx.drawImage(s.canvas, f.ax - s.ax, f.ay - s.ay, s.w, s.h);
+  }
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Props                                                                                        */
 /* ------------------------------------------------------------------------------------------ */

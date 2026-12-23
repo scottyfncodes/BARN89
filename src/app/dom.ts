@@ -4,6 +4,11 @@ export function show(el: HTMLElement, on: boolean): void {
   el.hidden = !on;
 }
 
+/** For text refreshed every frame: writing the same words again would still cost a layout. */
+export function setText(el: HTMLElement, v: string): void {
+  if (el.textContent !== v) el.textContent = v;
+}
+
 export function formatTime(s: number): string {
   const t = Math.max(0, Math.floor(s));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -41,9 +46,14 @@ export class Toast {
   private t = 0;
   /** Seconds since the last toast went away. */
   private idle = 1;
-  constructor(private readonly el: HTMLElement) {}
+  constructor(
+    private readonly el: HTMLElement,
+    /** Finds it a spot clear of the counters, which come and go. */
+    private readonly place: () => void,
+  ) {}
 
   show(html: string, seconds = 3.2): void {
+    this.place();
     this.el.innerHTML = html;
     this.el.classList.add('show');
     this.t = seconds;

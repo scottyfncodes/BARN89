@@ -32,6 +32,7 @@ try {
   await offline();
   await wilderness();
   await landscape();
+  await longScores();
 } finally {
   await browser.close();
   await server.close();
@@ -824,6 +825,35 @@ async function wilderness() {
   await ctx.close();
 }
 
+/** The longest a game's clock and score get, on a narrow iPhone: both have to be readable in full. */
+async function longScores() {
+  const { page, ctx, errors } = await newPage(devices['iPhone SE']);
+  await page.setViewportSize({ width: 375, height: 547 });
+  await page.addInitScript(() => localStorage.setItem('barn89.save.v1', JSON.stringify({ v: 1, explorer: 'natalie', seen: ['gift', 'welcome', 'homescreen', 'persist'] })));
+  await page.goto(BASE);
+  await page.waitForTimeout(500);
+  await page.click('#play-btn');
+  const longest = { 'woodpile-1': ['1:34', '100% neat'], 'kitten-1': ['12:34', '2450 pts'], 'mower-1': ['2:30 left', '+15s'], 'putt-1': ['Par 3 · +12', '14 strokes'], 'puzzle-1': ['Par 24', '136 moves'] };
+  for (const [id, text] of Object.entries(longest)) {
+    await b89(page, (c) => window.__b89.startChallenge(c), id);
+    await page.waitForTimeout(150);
+    const cut = await page.evaluate((text) => {
+      // Paused, so the game doesn't write its own numbers back.
+      window.__b89.pauseGame();
+      const els = ['time', 'score'].map((id) => document.getElementById(id));
+      els.forEach((el, i) => (el.textContent = text[i]));
+      const right = document.querySelector('#hud .stat').getBoundingClientRect();
+      const left = document.querySelector('#hud .objective').getBoundingClientRect();
+      const out = els.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible').map((el) => el.id);
+      if (right.left < left.right) out.push('overlap');
+      return out.join(', ');
+    }, text);
+    check(`narrow phone: clock and score fit in ${id}`, cut === '', cut);
+  }
+  check('narrow phone: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
 async function landscape() {
   const { page, ctx, errors } = await newPage(devices['iPhone 13 landscape']);
   await page.goto(`${BASE}?date=2026-07-04T10:00`);
@@ -840,16 +870,67 @@ async function landscape() {
   await page.click('#play-btn');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/l-hub.png` });
+  // The welcome is up: it may not sit on a counter or a button.
+  check('landscape: the welcome covers no counter or button', (await underToast(page)) === '', await underToast(page));
+  await mapFits(page);
   for (const id of ['kitten-1', 'mower-1', 'woodpile-1', 'putt-1', 'puzzle-1', 'hoops-1', 'volley-1', 'batting-1', 'passing-1', 'fishing-1']) {
     await b89(page, (c) => window.__b89.startChallenge(c), id);
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}/l-${id}.png` });
     check(`landscape: ${id} runs`, (await b89(page, () => window.__b89.mode)) === 'game');
+    const covered = await underToast(page, '<b>Rotten log!</b>Soft, mossy logs go on the burn pile. Tap <em>Toss rotten</em>.');
+    check(`landscape: a toast covers no counter in ${id}`, covered === '', covered);
   }
+  // Woodpile's coaching keeps to the right of the "Split, Stack" steps drawn at the top left.
+  await b89(page, () => window.__b89.startChallenge('woodpile-1'));
+  await page.waitForTimeout(500);
+  const tip = await page.evaluate(() => {
+    const r = document.getElementById('hint').getBoundingClientRect();
+    return { left: r.left / window.innerWidth, right: r.right / window.innerWidth };
+  });
+  check('landscape: Woodpile tips keep off the steps', tip.left >= 0.43 && tip.right <= 1, JSON.stringify(tip));
   await b89(page, () => window.__b89.startTreehouse());
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/l-treehouse.png` });
   check('landscape: the treehouse opens', (await b89(page, () => document.body.dataset.scene)) === 'treehouse');
+  // The smallest iPhone, sideways.
+  await page.setViewportSize({ width: 667, height: 331 });
+  await b89(page, () => window.__b89.enterHub());
+  await page.waitForTimeout(500);
+  await mapFits(page);
   check('landscape: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
+}
+
+/** Names whatever at the top of the screen the toast is sitting on ('' for nothing). Puts one up first if given. */
+async function underToast(page, html) {
+  return page.evaluate((html) => {
+    const toast = document.getElementById('toast');
+    if (html) window.__b89.toast.show(html, 1);
+    const t = toast.getBoundingClientRect();
+    return [...document.querySelectorAll('.hud:not([hidden]) .pill, .hud:not([hidden]) .bar, .hud:not([hidden]) .pips, .hud:not([hidden]) .round-btn, #wheels-btn')]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && Math.min(r.right, t.right) - Math.max(r.left, t.left) > 1 && Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) > 1;
+      })
+      .map((el) => el.id || el.getAttribute('aria-label') || el.className)
+      .join(', ');
+  }, html);
+}
+
+/** Opens the map and checks that all of it, and the way out, are on the screen. */
+async function mapFits(page) {
+  const { width, height } = page.viewportSize();
+  await page.click('#hub-hud [data-open="map"]');
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: `${OUT}/l-map-${width}.png` });
+  const off = await page.evaluate(() =>
+    ['#map-canvas', '#map [data-close]'].filter((sel) => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth;
+    }),
+  );
+  check(`landscape: the whole map and Close fit at ${width}x${height}`, off.length === 0, off.join(', '));
+  await page.click('#map [data-close]');
+  await page.waitForTimeout(150);
 }

@@ -4,6 +4,8 @@
   --paper-2: #f6e7c8;
   --wood: #9a6b42;
   --red: #c8443a;
+  /* The top of a red button: as bright as it goes with cream lettering still easy to read. */
+  --red-lit: #cc4236;
   --gold: #f2c53d;
   --grass: #86c051;
   --sat: env(safe-area-inset-top, 0px);
@@ -305,12 +307,14 @@ button {
 }
 
 /* ---------- Toast & hint ---------- */
+/* placeToast() (main.ts) finds the spot that covers no counter or button. */
 #toast {
   position: absolute;
-  left: 50%;
+  left: var(--toast-x, 50%);
   top: var(--toast-top, calc(var(--sat) + 74px));
   transform: translate(-50%, -10px);
-  max-width: min(92vw, 420px);
+  width: max-content;
+  max-width: var(--toast-max, min(92vw, 420px));
   background: var(--paper);
   border: 2.5px solid var(--ink);
   border-radius: 16px;
@@ -320,6 +324,7 @@ button {
   font-weight: 700;
   font-size: 14px;
   line-height: 1.3;
+  text-wrap: balance;
   opacity: 0;
   transition: opacity 0.25s, transform 0.25s;
   pointer-events: none;
@@ -387,6 +392,7 @@ button {
   background: #fffdf6;
   border: 2.5px solid var(--ink);
   border-radius: 10px;
+  min-height: 44px;
   padding: 7px 10px;
   -webkit-user-select: text;
   user-select: text;
@@ -457,6 +463,7 @@ button {
   font-weight: 600;
   opacity: 0.8;
   line-height: 1.35;
+  text-wrap: balance;
 }
 #hero {
   width: 100%;
@@ -504,7 +511,7 @@ button {
   width: 100%;
   min-height: 56px;
   border-radius: 16px;
-  background: linear-gradient(#e2564b, #b8382c);
+  background: linear-gradient(var(--red-lit), #b8382c);
   color: #fff8e9;
   font-family: var(--display);
   font-size: 22px;
@@ -768,13 +775,6 @@ button {
   #hint {
     right: calc(var(--sar) + 130px);
   }
-  #toast {
-    top: calc(var(--sat) + 12px);
-  }
-  /* The chore card takes the top centre in landscape; toasts go under it. */
-  #app:has(#mission:not([hidden])) #toast {
-    top: var(--toast-top, calc(var(--sat) + 12px));
-  }
 }
 
 @media (min-width: 700px) and (min-height: 700px) {
@@ -946,7 +946,7 @@ button {
   min-width: 84px;
   padding: 0 14px;
   border-radius: 14px;
-  background: linear-gradient(#e2564b, #b8382c);
+  background: linear-gradient(var(--red-lit), #b8382c);
   color: #fff8e9;
   font-family: var(--display);
   font-size: 17px;
@@ -1234,8 +1234,8 @@ body[data-scene='treehouse'] #hud {
   font-weight: 600;
   font-size: 12.5px;
   line-height: 1.3;
-  opacity: 0.85;
-  color: var(--red);
+  opacity: 1;
+  color: #b8382c;
 }
 
 /* Intro */
@@ -1406,7 +1406,7 @@ body[data-scene='treehouse'] #hud {
   padding: 2px 5px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.6);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
 }
 .chal.locked {
@@ -1449,7 +1449,7 @@ body[data-scene='treehouse'] #hud {
   opacity: 0.8;
 }
 .reward-list li.locked {
-  opacity: 0.7;
+  opacity: 0.85;
 }
 .reward-list li.got {
   border-color: var(--gold);
@@ -1466,7 +1466,7 @@ body[data-scene='treehouse'] #hud {
 }
 .toggle {
   min-width: 74px;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 12px;
   border: 2.5px solid var(--ink);
   background: var(--paper);
@@ -1483,6 +1483,7 @@ body[data-scene='treehouse'] #hud {
   background: #fff3c4;
   border: 2px dashed var(--gold);
   font-weight: 700;
+  text-wrap: balance;
 }
 .tag {
   display: inline-block;
@@ -1509,6 +1510,33 @@ body[data-scene='treehouse'] #hud {
   border-radius: 10px;
   touch-action: manipulation;
   cursor: pointer;
+}
+/* Sideways, the map stands the full height of the card with the words and Close beside it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .map-panel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 210px);
+    grid-template-rows: 1fr auto auto auto 1fr;
+    column-gap: 20px;
+    width: auto;
+    padding: 10px 18px 10px 10px;
+  }
+  .map-panel #map-canvas {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+  .map-panel > :not(#map-canvas) {
+    grid-column: 2;
+  }
+  .map-panel h2 {
+    grid-row: 2;
+  }
+  .map-panel .sub {
+    grid-row: 3;
+  }
+  .map-panel .btn-row {
+    grid-row: 4;
+  }
 }
 
 /* Lockbox */
@@ -1566,6 +1594,27 @@ body[data-scene='treehouse'] #hud {
 .stat .dot:has(+ #score:empty) {
   display: none;
 }
+/* Upright phones: the score goes under the clock, so neither is cut short beside a long counter. */
+@media (max-width: 480px) {
+  #hud .stat {
+    display: grid;
+    gap: 3px;
+    min-height: 44px;
+    padding: 4px 13px;
+    align-content: center;
+    justify-items: center;
+  }
+  #hud .stat .dot {
+    display: none;
+  }
+  #hud #score {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  #hud #score:empty {
+    display: none;
+  }
+}
 
 @media (orientation: landscape) and (max-height: 500px) {
   .title-panel #hero {
@@ -1590,6 +1639,19 @@ body[data-scene='woodpile'] #hint {
   width: max-content;
   max-width: min(92vw, 420px);
   text-align: center;
+}
+/* One thing to read at a time: the coaching waits its turn behind a toast. */
+body[data-scene='woodpile'] #toast.show + #hint {
+  opacity: 0;
+}
+/* Sideways, the "Split, Stack" steps are at the top left, so coaching keeps to their right. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body[data-scene='woodpile'] #hint {
+    left: 44%;
+    transform: none;
+    max-width: min(54vw, 420px);
+    text-align: left;
+  }
 }
 
 /* Creek Fishing: no buttons on the right, so coaching can use the width of the bank. */
@@ -1832,12 +1894,11 @@ body[data-scene='fishing'] #hint {
   box-shadow: 0 0 0 3px var(--gold);
 }
 .hatday-list li:not(.beat) {
-  opacity: 0.75;
+  opacity: 0.8;
 }
 .hatday-list small {
   font-weight: 700;
-  font-size: 10px;
-  opacity: 0.8;
+  font-size: 11px;
 }
 
 /* --- Family scrapbook ------------------------------------------------------------------- */
@@ -1902,7 +1963,7 @@ body[data-scene='fishing'] #hint {
   margin-top: 4px;
   font-size: 12px;
   font-weight: 800;
-  color: var(--wood);
+  color: #6e4a2d;
 }
 .scrapbook .new {
   margin-left: 6px;

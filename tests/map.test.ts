@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_LABELS } from '../src/app/mapScreen';
+import { clearSpot, MAP_LABELS } from '../src/app/mapScreen';
 import { createRanchMap, EAST_FENCE } from '../src/world/ranch';
 
 /**
@@ -83,5 +83,29 @@ describe('ranch layout matches the aerial photo', () => {
   it('runs the highway beyond the east fence', () => {
     const road = map.areas.find((a) => a.kind === 'asphalt')!;
     expect(road.shape.type === 'rect' && road.shape.x > EAST_FENCE).toBe(true);
+  });
+});
+
+describe('place names on the map', () => {
+  const covers = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
+
+  it('stay put with nobody in the way', () => {
+    const name = { x: 100, y: 100, w: 50, h: 15 };
+    expect(clearSpot(name, [], 300, 400)).toEqual(name);
+  });
+
+  it('step aside for a face, no further than they need to', () => {
+    const name = { x: 100, y: 100, w: 50, h: 15 };
+    const face = { x: 110, y: 104, w: 26, h: 26 };
+    const at = clearSpot(name, [face], 300, 400);
+    expect(covers(at, face)).toBe(false);
+    expect(Math.hypot(at.x - name.x, at.y - name.y)).toBeLessThanOrEqual(32.01);
+  });
+
+  it('never run off the edge of the map', () => {
+    const at = clearSpot({ x: 290, y: 6, w: 60, h: 15 }, [{ x: 280, y: 12, w: 26, h: 26 }], 300, 400);
+    expect(at.x + 30).toBeLessThanOrEqual(295);
+    expect(at.y - 7.5).toBeGreaterThanOrEqual(5);
   });
 });

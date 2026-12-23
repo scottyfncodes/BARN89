@@ -56,12 +56,16 @@ export function seasonAt(d: Date): Season {
   return { christmas, presents, touch, note };
 }
 
+let asked: { search: string; date: string | null } = { search: '', date: null };
+
 /**
  * Now, or the moment given as `?date=2026-12-24T19:30` (for trying the seasons out without
  * waiting for them).
  */
 export function clockNow(search = typeof location === 'undefined' ? '' : location.search): Date {
-  const q = new URLSearchParams(search).get('date');
+  // Asked every frame, and the address hardly ever changes.
+  if (search !== asked.search) asked = { search, date: new URLSearchParams(search).get('date') };
+  const q = asked.date;
   if (q) {
     const t = new Date(q);
     if (!isNaN(t.getTime())) return t;
