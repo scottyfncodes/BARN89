@@ -142,14 +142,21 @@ async function installed() {
   const full = (l) => l.flow === 'static' && l.page >= l.screen && l.top === 0 && l.bottom === l.screen;
   let l = await layout();
   check('installed: the game fills the screen', full(l), JSON.stringify(l));
-  const day = await page.evaluate(() => [document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).backgroundColor]);
-  check('installed: the status bar strip takes the color of the scene', day[0] !== '#86c051' && day[0] === day[1] && day[0] === day[2], day.join(' '));
+  const strip = () => page.evaluate(() => ({ meta: document.querySelector('meta[name="theme-color"]').content, kept: localStorage.getItem('barn89.edge'), app: document.getElementById('app').style.backgroundColor }));
+  const day = await strip();
+  check('installed: the status bar strip takes the color of the scene', /^#[0-9a-f]{6}$/.test(day.meta) && day.app !== '' && !!day.kept, JSON.stringify(day));
   await page.screenshot({ path: `${OUT}/p-installed.png` });
   // iOS hands over the rest of the screen a moment after launch.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(300);
   l = await layout();
   check('installed: the game grows with the screen', l.screen === 844 && full(l), JSON.stringify(l));
+  // Some iPhones read the strip's color only as the page opens: it has to be in the page before the game runs.
+  await page.route('**/assets/*.js', (r) => r.abort());
+  await page.reload();
+  const first = await strip();
+  check('installed: the next launch opens with the homestead color', first.app === '' && first.meta === first.kept && first.meta !== '#aea67d', JSON.stringify(first));
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('ERR_FAILED')));
   check('installed: no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await ctx.close();
 }

@@ -2822,7 +2822,7 @@ function tick(now: number): void {
     if (!stack.length) hero.draw(hub.clock, reducedMotion, { light: sky.light, weather: sky.weather, season: hubView.season, holiday: seasonAt(clockNow()).christmas });
     if (!warmed) warmed = hubView.warm(hubView.cam.x, hubView.cam.y, 2) === 0;
   }
-  edgeTint.update(dt, mode === 'title' && !stack.length ? $<HTMLCanvasElement>('hero') : canvas);
+  edgeTint.update(dt, mode === 'title' && !stack.length ? $<HTMLCanvasElement>('hero') : canvas, mode === 'hub');
   requestAnimationFrame(frame);
 }
 
