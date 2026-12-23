@@ -1,5 +1,6 @@
 import { companion, onlooker } from '../content/activities';
 import type { FamilyId, HatKind } from '../content/cast';
+import { HitStop, HOLD } from '../core/hitStop';
 import { BattingGame, type BattingEvent, type BattingRound } from '../games/sports/batting';
 import { BattingView } from '../games/sports/battingView';
 import { ICONS } from './dom';
@@ -15,6 +16,7 @@ export class BattingScene implements GameScene {
   private swings = 0;
   private whiffs = 0;
   private toldHomer = false;
+  private readonly hold = new HitStop();
 
   constructor(
     private readonly ctx: SceneContext,
@@ -55,6 +57,7 @@ export class BattingScene implements GameScene {
     this.view.reset();
     this.taps = this.swings = this.whiffs = 0;
     this.toldHomer = false;
+    this.hold.clear();
   }
 
   resize(w: number, h: number, dpr: number, insetTop: number): void {
@@ -64,6 +67,7 @@ export class BattingScene implements GameScene {
 
   step(dt: number): void {
     const g = this.game;
+    if (this.hold.step(dt)) return;
     if (this.taps > 0) {
       this.taps = 0;
       g.swing();
@@ -86,6 +90,7 @@ export class BattingScene implements GameScene {
         } else {
           // The crack of the bat: sharper the better it was hit.
           sfx.chop(e.bases >= 3 ? 1 : e.bases > 0 ? 0.6 : 0.3);
+          if (e.bases >= 3) this.hold.start(e.grade === 'homer' ? HOLD.homer : HOLD.triple);
           if (e.bases > 0) {
             hud.bump();
             this.whiffs = 0;
@@ -118,7 +123,7 @@ export class BattingScene implements GameScene {
       else if (this.round.derby && g.pitch < 2) h = 'Only the ones <em>over the fence</em> count this time.';
       hint.set(g.phase === 'complete' ? null : h);
     }
-    this.view.update(paused ? 0 : dt);
+    this.view.update(paused || this.hold.holding ? 0 : dt);
     this.view.render();
   }
 

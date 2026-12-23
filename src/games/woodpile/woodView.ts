@@ -3,7 +3,7 @@ import { clamp, hash2, lerp } from '../../core/math';
 import { star } from '../../render/characters';
 import { C } from '../../render/palette';
 import { drawPerson } from '../../render/people';
-import { landingFit, RACK_W, ROW_H, type Fit, type LogSpec, type WoodEvent, type WoodGame } from './woodpile';
+import { AXE_DOWN, landingFit, RACK_W, ROW_H, type Fit, type LogSpec, type WoodEvent, type WoodGame } from './woodpile';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -571,7 +571,7 @@ export class WoodView {
 
     // Jason with the axe.
     let a = -2.2 + Math.sin(g.clock * 2.4) * 0.05;
-    if (ph === 'swing') a = lerp(-2.4, 0.05, clamp(g.phaseT / 0.1, 0, 1));
+    if (ph === 'swing') a = lerp(-2.4, 0.05, clamp(g.phaseT / AXE_DOWN, 0, 1));
     else if (ph === 'stuck') a = 0.05 + Math.sin(g.phaseT * 40) * 0.05 * (1 - g.phaseT);
     else if (ph === 'split' || ph === 'slide' || ph === 'drop' || ph === 'toss' || ph === 'ready') a = 0.9;
     else if (ph === 'celebrating' || ph === 'complete') a = -1.6;

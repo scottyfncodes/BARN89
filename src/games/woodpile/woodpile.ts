@@ -57,6 +57,9 @@ export interface Faller {
   life: number;
 }
 
+/** Seconds from the tap to the axe biting into the log. */
+export const AXE_DOWN = 0.1;
+
 export type ChopGrade = 'perfect' | 'good' | 'miss';
 
 export type WoodEvent =

@@ -1,7 +1,7 @@
 import './core/polyfill';
 import './style.css';
 import { KittenScene } from './app/kittenScene';
-import { $, formatTenths, Hint, show, starRow, starSvg, Toast } from './app/dom';
+import { $, formatTenths, Hint, setText, show, starRow, starSvg, Toast } from './app/dom';
 import { drawHero } from './app/hero';
 import { Hud } from './app/hud';
 import { paintMap, type MapHit } from './app/mapScreen';
@@ -65,6 +65,7 @@ import { CHIHUAHUAS, DOGS, DONKEYS, FAMILY, FAMILY_ORDER, GIFT, PRESENTS, type F
 import { SaveStore, type SaveData } from './core/save';
 import { decodeBackup, encodeBackup, summarize, type BackupProblem, type BackupSummary } from './core/backup';
 import { iosSafariTab } from './core/device';
+import { toastSpot, type TopRow } from './core/toastSpot';
 import { clockNow, seasonAt, seasonOf } from './content/seasons';
 import { Sky } from './content/sky';
 import { fillPages, PAGES, prettyDay, type PageDef } from './content/scrapbook';
@@ -91,6 +92,8 @@ import { FpsMeter } from './ui/fpsMeter';
 import { sharedWorld } from './world/shared';
 
 const STEP = 1 / 60;
+/** A phone held sideways; the same test as the landscape rules in style.css. */
+const sideways = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 // --- Core objects ----------------------------------------------------------------------------
@@ -102,7 +105,7 @@ const shared = sharedWorld();
 const canvas = $<HTMLCanvasElement>('game');
 const controls = new Controls($('touch'), $('stick-base'), $('stick-knob'));
 const hud = new Hud();
-const toast = new Toast($('toast'));
+const toast = new Toast($('toast'), placeToast);
 const hint = new Hint($('hint'));
 
 /** The day going round and the weather (see content/sky.ts). */
@@ -378,7 +381,6 @@ function resize(): void {
   const dpr = window.devicePixelRatio || 1;
   const inset = insetTop();
   const safe = safeInsets();
-  let toastTop = inset;
   if (mode === 'game' && game) game.resize(w, h, dpr, inset);
   else {
     hubView.resize(w, h, dpr);
@@ -388,11 +390,28 @@ function resize(): void {
     hubView.insets = { top: mode === 'hub' ? missionBottom : 0, bottom };
     // Edge markers stay clear of the notch, the home indicator and the prompt card.
     hubView.guideRect = { left: safe.left, top: missionBottom + 6, right: w - safe.right, bottom: h - Math.max(safe.bottom, bottom ? bottom + 14 + safe.bottom : 0) };
-    toastTop = missionBottom;
   }
-  // Toasts sit just under whatever is pinned to the top (HUD, chore card), never on top of it.
-  document.documentElement.style.setProperty('--toast-top', `${Math.round(Math.max(toastTop, safe.top) + 8)}px`);
+  placeToast();
   if (top() === 'map') openMap();
+}
+
+/** Toasts keep clear of whatever is pinned to the top: the counters, the buttons, the chore card. */
+function placeToast(): void {
+  const bar = mode === 'game' ? hud.root : $('hub-hud');
+  const card = $('mission');
+  const carded = mode === 'hub' && !card.hidden;
+  let row: TopRow | null = null;
+  if (sideways.matches && !bar.hidden && !carded) {
+    const edges = (side: string) => [...bar.querySelectorAll(`${side} > *`)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+    row = { left: Math.max(...edges('.hud-left').map((r) => r.right)), right: Math.min(...edges('.hud-right').map((r) => r.left)) };
+  }
+  const wheels = $('wheels-btn');
+  const hanging = mode === 'hub' && !wheels.hidden ? wheels.getBoundingClientRect().left : Infinity;
+  const spot = toastSpot($('app').clientWidth, safeInsets().top, carded ? card.getBoundingClientRect().bottom : insetTop(), row, hanging);
+  const root = document.documentElement.style;
+  root.setProperty('--toast-x', `${Math.round(spot.x)}px`);
+  root.setProperty('--toast-top', `${Math.round(spot.top)}px`);
+  root.setProperty('--toast-max', `${Math.floor(spot.maxWidth)}px`);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
@@ -1325,17 +1344,17 @@ function updateMissionHud(): void {
   let key = '';
   if (m?.kind === 'rounds') {
     key = `r${m.done.size}`;
-    $('mission-time').textContent = formatTenths(m.t);
+    setText($('mission-time'), formatTenths(m.t));
   } else if (m?.kind === 'hunt') key = `h${m.step}${m.ready}${m.hints}`;
   else if (m?.kind === 'race') {
     key = `c${Math.ceil(m.countdown)}g${m.gate}r${m.rivalGate}${m.rivalDone !== null}`;
-    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTenths(m.t);
+    setText($('mission-time'), m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTenths(m.t));
   } else if (m?.kind === 'barrels') {
     key = `b${Math.ceil(m.countdown)}n${m.next}p${m.penalty}`;
-    $('mission-time').textContent = m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTenths(m.t + m.penalty);
+    setText($('mission-time'), m.countdown > 0 ? String(Math.ceil(m.countdown)) : formatTenths(m.t + m.penalty));
   } else if (m?.kind === 'seek') {
     key = `s${m.round}c${Math.ceil(m.countT)}w${m.warmth}n${m.sniffs}`;
-    $('mission-time').textContent = m.countT > 0 ? String(Math.ceil(m.countT)) : formatTenths(m.t + m.sniffs * SNIFF_COST);
+    setText($('mission-time'), m.countT > 0 ? String(Math.ceil(m.countT)) : formatTenths(m.t + m.sniffs * SNIFF_COST));
   }
   if (key === lastMission) return;
   lastMission = key;
@@ -1372,7 +1391,7 @@ function updateMissionHud(): void {
     show($('mission-hint'), false);
   } else {
     $('mission-title').textContent = "Grandpa's Treasure Hunt";
-    $('mission-time').textContent = `${Math.min(m.step, HUNT_ITEMS.length)}/${HUNT_ITEMS.length}`;
+    setText($('mission-time'), `${Math.min(m.step, HUNT_ITEMS.length)}/${HUNT_ITEMS.length}`);
     $('mission-body').innerHTML = m.ready
       ? '<p class="clue">You found everything! Take it all back to Grandpa and open his lockbox.</p>'
       : `<p class="clue">"${HUNT_ITEMS[m.step].clue}"</p>`;
@@ -1476,9 +1495,9 @@ function hubFrame(dt: number): void {
   // Hat Day holds everyone still, but the photo's flash still fades and the confetti still falls.
   if (top && hatDayRunning) hubView.effects(dt);
   hubView.render(top ? 1 : acc / STEP);
-  $('hub-stars-n').textContent = String(totalStars(store.data));
-  $('hub-orn-n').textContent = `${store.data.ornaments.length}/${ORNAMENT_COUNT}`;
-  $('hub-wild-n').textContent = `${store.data.wildlife.length}/${SPECIES_COUNT}`;
+  setText($('hub-stars-n'), String(totalStars(store.data)));
+  setText($('hub-orn-n'), `${store.data.ornaments.length}/${ORNAMENT_COUNT}`);
+  setText($('hub-wild-n'), `${store.data.wildlife.length}/${SPECIES_COUNT}`);
 }
 
 // --- Sunday at the Barn ----------------------------------------------------------------------
@@ -1964,8 +1983,17 @@ function buildRewards(): void {
 function openMap(): void {
   const cv = $<HTMLCanvasElement>('map-canvas');
   const panel = cv.parentElement!;
-  const maxW = Math.min(Math.max(200, panel.clientWidth - 36), 560);
-  const maxH = Math.max(200, window.innerHeight - 230);
+  let maxW = Math.min(Math.max(200, panel.clientWidth - 36), 560);
+  let maxH = Math.max(200, window.innerHeight - 230);
+  if (sideways.matches) {
+    // Sideways, the words and Close stand beside the map (style.css), so it gets the full height.
+    const inside = (el: HTMLElement) => {
+      const s = getComputedStyle(el);
+      return parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);
+    };
+    maxW = 560;
+    maxH = Math.max(200, $('map').clientHeight - inside($('map')) - inside(panel) - (panel.offsetHeight - panel.clientHeight));
+  }
   mapHits = paintMap(cv, shared.map, { x: hub.player.x, y: hub.player.y, who: hub.explorer }, maxW, maxH, (id) => hub.stationPos(activity(id)), (id) => id === 'race' && !hub.raceOpen);
 }
 $('map-canvas').addEventListener('click', (e) => {
@@ -2853,6 +2881,7 @@ requestAnimationFrame(frame);
   startWorkshop,
   startTreehouse,
   sky,
+  toast,
   enterHub,
   pauseGame,
   resumeGame,

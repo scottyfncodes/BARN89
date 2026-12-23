@@ -11,13 +11,13 @@ import { C } from './palette';
 import {
   BuildingSprites,
   drawBuilding,
-  drawFencePiece,
   drawPorchFlag,
   drawProp,
   drawPumpkin,
   drawTree,
   festoonBulbs,
   propIsFlat,
+  FenceSprites,
   splitFence,
   treeCanopy,
   TreeSprites,
@@ -147,6 +147,7 @@ export class WorldView {
   readonly tiles: TerrainTiles;
   private trees: TreeSprites;
   private buildings: BuildingSprites;
+  private fences = new FenceSprites(1);
   private statics: Static[] = [];
   protected particles: Particle[] = [];
   cam = { x: 0, y: 0, zoom: 1 };
@@ -261,6 +262,7 @@ export class WorldView {
     this.tiles.setScale(s);
     this.trees.setScale(s);
     this.buildings.setScale(s);
+    this.fences.setScale(s);
   }
 
   get viewW(): number {
@@ -536,7 +538,7 @@ export class WorldView {
         });
       } else {
         const fp = s.f;
-        items.push({ y: s.y, draw: () => drawFencePiece(ctx, fp) });
+        items.push({ y: s.y, draw: () => this.fences.draw(ctx, fp) });
       }
     }
     // The rest of the restored furniture, set out along the front of the shop.
@@ -975,8 +977,10 @@ export class WorldView {
     // Big soft cloud shadows drifting over the homestead: a few on a sunny day, more as it clouds over.
     const cover = this.decor.weather?.cloud ?? 0;
     const n = 4 + Math.round(cover * 4);
-    // Snow on the ground bounces the light back up: the shadows go faint.
-    const a = (0.1 + cover * 0.06) * (1 - (this.decor.weather?.cover ?? 0) * 0.6);
+    // Snow on the ground bounces the light back up: the shadows go faint. After dark there is no sun
+    // to cast them, and no call to spend two screenfuls of paint on them.
+    const a = (0.1 + cover * 0.06) * (1 - (this.decor.weather?.cover ?? 0) * 0.6) * (1 - this.skyLook().dark);
+    if (a < 0.005) return;
     for (let i = 0; i < n; i++) {
       const x = ((i * 900 + (i > 3 ? 450 : 0) + t * (14 + cover * 10)) % 3400) - 500;
       const y = 300 + (i % 4) * 720 + (i > 3 ? 360 : 0) + Math.sin(t * 0.05 + i) * 80;

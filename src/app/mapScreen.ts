@@ -31,6 +31,38 @@ export interface MapHit {
   r: number;
 }
 
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Steps a place name aside until nobody's face, and no other name, is on top of it: the nearest
+ * clear spot, or the least covered one if there isn't any. Boxes are centred on x, y.
+ */
+export function clearSpot(name: Rect, taken: readonly Rect[], mapW: number, mapH: number): Rect {
+  const edge = 5;
+  let best = name;
+  let least = Infinity;
+  for (const d of [0, 8, 14, 20, 26, 32]) {
+    for (let i = 0; i < (d ? 12 : 1); i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const x = Math.min(mapW - edge - name.w / 2, Math.max(edge + name.w / 2, name.x + Math.cos(a) * d));
+      const y = Math.min(mapH - edge - name.h / 2, Math.max(edge + name.h / 2, name.y + Math.sin(a) * d));
+      let covered = 0;
+      for (const t of taken) covered += Math.max(0, (name.w + t.w) / 2 - Math.abs(x - t.x)) * Math.max(0, (name.h + t.h) / 2 - Math.abs(y - t.y));
+      if (covered < least - 0.5) {
+        least = covered;
+        best = { ...name, x, y };
+      }
+    }
+    if (least === 0) break;
+  }
+  return best;
+}
+
 /** Paints the storybook map of the homestead; returns tap targets in CSS px. */
 export function paintMap(
   canvas: HTMLCanvasElement,
@@ -118,36 +150,42 @@ export function paintMap(
     ctx.fill();
     ctx.stroke();
   }
-  // Labels.
+  // Everyone's portrait: smaller faces on a smaller map, so neighbours don't hide each other.
+  const face = Math.min(19, Math.max(13, w * 0.06));
+  const myFace = face * 0.84;
+  const people = ACTIVITIES.filter((a) => !hide(a.id)).map((a) => ({ a, ...where(a.id) }));
+  const youY = me.y - (myFace + 10) / s;
+
+  // Place names, clear of the faces (and of "You").
+  const taken: Rect[] = people.map((p) => ({ x: p.x * s, y: p.y * s, w: face * 2, h: face * 2 }));
+  taken.push({ x: me.x * s, y: me.y * s, w: myFace * 2, h: myFace * 2 }, { x: me.x * s, y: youY * s, w: 30, h: 15 });
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `800 ${Math.round(12 / s)}px ui-rounded, system-ui, sans-serif`;
   for (const l of MAP_LABELS) {
     ctx.lineWidth = 5 / s;
     ctx.strokeStyle = 'rgba(255,248,233,0.95)';
-    ctx.strokeText(l.text, l.x, l.y);
+    const at = clearSpot({ x: l.x * s, y: l.y * s, w: ctx.measureText(l.text).width * s + 4, h: 15 }, taken, w, h);
+    taken.push(at);
+    ctx.strokeText(l.text, at.x / s, at.y / s);
     ctx.fillStyle = C.ink;
-    ctx.fillText(l.text, l.x, l.y);
+    ctx.fillText(l.text, at.x / s, at.y / s);
   }
 
   // Activity markers with portraits.
   const hits: MapHit[] = [];
-  const r = 19 / s;
-  for (const a of ACTIVITIES) {
-    if (hide(a.id)) continue;
-    const { x, y } = where(a.id);
-    portraitDisc(ctx, x, y, r, a.who, '#fff8e9', C.ink, 3 / s);
+  for (const { a, x, y } of people) {
+    portraitDisc(ctx, x, y, face / s, a.who, '#fff8e9', C.ink, 3 / s);
     hits.push({ id: a.id, x: x * s, y: y * s, r: 30 });
   }
   // You are here: your own face, ringed in barn red.
-  const yr = 16 / s;
-  portraitDisc(ctx, me.x, me.y, yr, me.who, '#f2dfb8', C.barnRed, 4 / s);
+  portraitDisc(ctx, me.x, me.y, myFace / s, me.who, '#f2dfb8', C.barnRed, 4 / s);
   ctx.font = `900 ${Math.round(13 / s)}px ui-rounded, system-ui, sans-serif`;
   ctx.lineWidth = 5 / s;
   ctx.strokeStyle = C.ink;
-  ctx.strokeText('You', me.x, me.y - yr - 10 / s);
+  ctx.strokeText('You', me.x, youY);
   ctx.fillStyle = '#fff8e9';
-  ctx.fillText('You', me.x, me.y - yr - 10 / s);
+  ctx.fillText('You', me.x, youY);
   // Frame.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.strokeStyle = C.ink;

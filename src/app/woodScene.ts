@@ -1,4 +1,5 @@
-import { WoodGame, type WoodEvent, type WoodRound } from '../games/woodpile/woodpile';
+import { HitStop, HOLD } from '../core/hitStop';
+import { AXE_DOWN, WoodGame, type WoodEvent, type WoodRound } from '../games/woodpile/woodpile';
 import { WoodView } from '../games/woodpile/woodView';
 import { $, formatTime, ICONS, show } from './dom';
 import type { GameScene, SceneContext, SceneResult } from './scene';
@@ -10,6 +11,9 @@ export class WoodScene implements GameScene {
   readonly view: WoodView;
   private tossBtn = $('toss-btn');
   private taps = 0;
+  private readonly hold = new HitStop();
+  /** A perfect swing is on its way down. */
+  private biting = false;
 
   constructor(
     private readonly ctx: SceneContext,
@@ -42,6 +46,8 @@ export class WoodScene implements GameScene {
     // A new order every go, so it is the skill that gets learned.
     this.game.reset(1 + Math.floor(Math.random() * 1e9));
     this.taps = 0;
+    this.hold.clear();
+    this.biting = false;
   }
 
   resize(w: number, h: number, dpr: number, insetTop: number): void {
@@ -51,6 +57,7 @@ export class WoodScene implements GameScene {
 
   step(dt: number): void {
     const g = this.game;
+    if (this.hold.step(dt)) return;
     if (this.ctx.controls.consume('toss')) g.toss();
     while (this.taps > 0) {
       this.taps--;
@@ -58,6 +65,11 @@ export class WoodScene implements GameScene {
     }
     g.step(dt);
     for (const e of g.drainEvents()) this.handle(e);
+    // The hold comes as the axe bites, not as it starts to fall.
+    if (this.biting && g.phaseT >= AXE_DOWN - 1e-6) {
+      this.biting = false;
+      this.hold.start(HOLD.perfectChop);
+    }
   }
 
   private handle(e: WoodEvent): void {
@@ -65,6 +77,7 @@ export class WoodScene implements GameScene {
     this.view.handleEvent(e);
     switch (e.type) {
       case 'chop':
+        this.biting = e.grade === 'perfect';
         if (e.grade === 'miss') sfx.thud();
         else {
           sfx.chop(e.grade === 'perfect' ? 1 : 0.4);
@@ -123,7 +136,7 @@ export class WoodScene implements GameScene {
       else if (g.wobble > 0.6 && g.phase === 'slide') h = 'This row is <em>wobbly</em>. Make the next one snug!';
       hint.set(h);
     }
-    this.view.update(paused ? 0 : dt);
+    this.view.update(paused || this.hold.holding ? 0 : dt);
     this.view.render();
   }
 
