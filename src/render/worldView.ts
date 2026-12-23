@@ -203,18 +203,20 @@ export class WorldView {
     for (let i = 0; i < 140; i++) this.drops.push({ x: Math.random(), y: Math.random(), l: 9 + Math.random() * 9, v: 0.9 + Math.random() * 0.5 });
   }
 
-  /** Repaint the ground and the trees for the time of year. */
   /** The lettering has loaded: paint what carries a name again. */
   repaintSigns(): void {
     this.buildings.clear();
     this.props.clear();
   }
 
+  /** Repaint everything that grows for the time of year. */
   setSeason(s: SeasonName): void {
     this.season = s;
     this.tiles.setSeason(s);
     this.trees.setSeason(s);
     this.clumps.setSeason(s);
+    this.props.setSeason(s);
+    this.buildings.setSeason(s);
   }
 
   /** Caches shared between views of the same map, so switching scenes doesn't re-bake terrain. */
@@ -531,7 +533,7 @@ export class WorldView {
       for (const p of this.map.props) {
         if (!propIsFlat(p)) continue;
         if (p.x < v.x0 - 60 || p.x > v.x1 + 60 || p.y < v.y0 - 60 || p.y > v.y1 + 60) continue;
-        this.props.draw(ctx, p, clock);
+        this.props.draw(ctx, p, clock, white);
       }
     }
     spec.ground?.(ctx, v);

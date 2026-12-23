@@ -3,6 +3,7 @@
  * so the paint can be as patient as it likes: courses of shingle, seams of tin, boards with a
  * shadow under every lap. Light comes from the upper left, as it does everywhere on the place.
  */
+import type { SeasonName } from '../content/seasons';
 import { hash2 } from '../core/math';
 import type { BuildingDef } from '../world/mapTypes';
 import type { Sprite } from './foliage';
@@ -224,7 +225,7 @@ function wallFinish(ctx: Ctx, w: number, wallTop: number, h: number, corner = '#
   }
 }
 
-function windowAt(ctx: Ctx, x: number, y: number, w: number, h: number, shutters = '#4f7097', box = false): void {
+function windowAt(ctx: Ctx, x: number, y: number, w: number, h: number, shutters = '#4f7097', box: false | 'bloom' | 'winter' = false): void {
   // Shutters first: louvred, with a shadow where they stand off the wall.
   if (shutters) {
     for (const sx of [x - 11, x + w + 4]) {
@@ -283,7 +284,8 @@ function windowAt(ctx: Ctx, x: number, y: number, w: number, h: number, shutters
     rect(ctx, x - 5, y + h + 3, w + 10, 2.8, '#fff9ec', 1);
     return;
   }
-  // A window box, planted full.
+  // A window box: planted full, or filled with cedar cuttings and berries for the winter.
+  const winter = box === 'winter';
   ctx.fillStyle = `rgba(${SHADE},0.3)`;
   ctx.fillRect(x - 3, y + h + 9, w + 8, 3);
   rect(ctx, x - 5, y + h + 3, w + 10, 6.6, '#8a5b38', 1.1);
@@ -293,13 +295,25 @@ function windowAt(ctx: Ctx, x: number, y: number, w: number, h: number, shutters
     const px = x - 3 + (i / 12) * (w + 6);
     ctx.beginPath();
     ctx.ellipse(px, y + h + 2 + hash2(i, 1, 6) * 2.6, 2.6, 1.9, i, 0, Math.PI * 2);
-    ctx.fillStyle = i % 2 ? '#4d7f38' : '#6b9f47';
+    ctx.fillStyle = winter ? (i % 2 ? '#2f5638' : '#4a7449') : i % 2 ? '#4d7f38' : '#6b9f47';
     ctx.fill();
   }
+  if (winter) {
+    ctx.strokeStyle = '#4a7449';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 8; i++) {
+      const px = x - 2 + (i / 7) * (w + 4);
+      ctx.beginPath();
+      ctx.moveTo(px, y + h + 2);
+      ctx.lineTo(px + (hash2(i, 2, 6) - 0.5) * 6, y + h - 2.4 - hash2(i, 3, 6) * 2);
+      ctx.stroke();
+    }
+  }
   for (let i = 0; i < 9; i++) {
+    if (winter && i % 2) continue;
     ctx.beginPath();
-    ctx.arc(x - 1 + (i / 8) * (w + 2), y + h + 0.4 + (i % 3) * 1.4, 1.7, 0, Math.PI * 2);
-    ctx.fillStyle = ['#ee5d78', '#ffd55a', '#fff4ea'][i % 3];
+    ctx.arc(x - 1 + (i / 8) * (w + 2), y + h + 0.4 + (i % 3) * 1.4, winter ? 1.3 : 1.7, 0, Math.PI * 2);
+    ctx.fillStyle = winter ? '#c8352f' : ['#ee5d78', '#ffd55a', '#fff4ea'][i % 3];
     ctx.fill();
   }
 }
@@ -443,7 +457,8 @@ function porchSpan(b: BuildingDef): readonly [number, number] | undefined {
   return b.trim ? b.trim.porch : [b.w / 2 - 30, b.w + 2];
 }
 
-function paintBuilding(ctx: Ctx, b: BuildingDef): void {
+function paintBuilding(ctx: Ctx, b: BuildingDef, winter: boolean): void {
+  const box = winter ? 'winter' : 'bloom';
   const { w, h, wall } = b;
   // Local coordinates: footprint occupies (0..w, 0..h); the front wall rises from y=h up to y=h-wall.
   const roofTop = -wall * 0.15;
@@ -463,12 +478,12 @@ function paintBuilding(ctx: Ctx, b: BuildingDef): void {
 
   if (b.style === 'farmhouse') {
     const wins = b.trim ? (b.trim.windows ?? []) : [30, w - 56, 92];
-    wins.forEach((wx, i) => windowAt(ctx, wx, wallTop + 26, 26, 30, '#4f7097', !!b.trim || i < 2));
+    wins.forEach((wx, i) => windowAt(ctx, wx, wallTop + 26, 26, 30, '#4f7097', !!b.trim || i < 2 ? box : false));
     const dx = b.trim ? b.trim.door : w / 2 + 34;
     if (dx !== undefined) door(ctx, dx, h);
   } else if (b.style === 'cottage') {
-    windowAt(ctx, 22, wallTop + 20, 22, 24, '#6f9f6a', true);
-    windowAt(ctx, w - 50, wallTop + 20, 22, 24, '#6f9f6a', true);
+    windowAt(ctx, 22, wallTop + 20, 22, 24, '#6f9f6a', box);
+    windowAt(ctx, w - 50, wallTop + 20, 22, 24, '#6f9f6a', box);
     door(ctx, w / 2 - 13, h, '#3f78b4');
   } else if (b.style === 'garage') {
     for (const gx of [10, w / 2 + 4]) rollDoor(ctx, gx, h - 50, w / 2 - 14, 50);
@@ -1145,6 +1160,7 @@ function paintSnow(ctx: Ctx, b: BuildingDef): void {
 
 export class BuildingSprites {
   private sprites = new Map<string, Sprite>();
+  private winter = false;
   constructor(private scale: number) {}
 
   setScale(s: number): void {
@@ -1152,6 +1168,13 @@ export class BuildingSprites {
       this.scale = s;
       this.sprites.clear();
     }
+  }
+
+  /** The window boxes change for the winter. */
+  setSeason(s: SeasonName): void {
+    if (this.winter === (s === 'winter')) return;
+    this.winter = s === 'winter';
+    this.clear();
   }
 
   /** Forget them all, to be painted again when next seen. */
@@ -1172,7 +1195,7 @@ export class BuildingSprites {
       ctx.scale(k, k);
       ctx.translate(pad, top);
       if (snow) paintSnow(ctx, b);
-      else paintBuilding(ctx, b);
+      else paintBuilding(ctx, b, this.winter);
       s = { canvas: c, ax: pad, ay: top, w, h, scale: k };
       this.sprites.set(key, s);
     }

@@ -1,3 +1,4 @@
+import type { SeasonName } from '../content/seasons';
 import { hash2 } from '../core/math';
 import type { FenceStyle, PropDef } from '../world/mapTypes';
 import { blobPoints } from '../world/organic';
@@ -211,6 +212,7 @@ const TALL: Partial<Record<PropDef['kind'], number>> = { treehouse: 190, festoon
 export class PropSprites {
   private sprites = new Map<PropDef, Sprite>();
   private caps = new Map<PropDef, HTMLCanvasElement>();
+  private winter = false;
   constructor(private scale: number) {}
 
   setScale(s: number): void {
@@ -218,6 +220,13 @@ export class PropSprites {
       this.scale = s;
       this.clear();
     }
+  }
+
+  /** The flower beds go dormant for the winter. */
+  setSeason(s: SeasonName): void {
+    if (this.winter === (s === 'winter')) return;
+    this.winter = s === 'winter';
+    this.clear();
   }
 
   /** Forget them all, to be painted again when next seen. */
@@ -242,7 +251,8 @@ export class PropSprites {
       const { c, ctx } = makeCanvas((left + right) * k, (up + down) * k);
       ctx.scale(k, k);
       ctx.translate(left - p.x, up - p.y);
-      drawProp(ctx, p, 0);
+      if (p.kind === 'flowers' && this.winter) dormantBed(ctx, p.x, p.y, p.w ?? 30);
+      else drawProp(ctx, p, 0);
       const tall = TALL[p.kind] ?? Math.max(24, (p.w ?? 34) * 0.7);
       // Round things are measured by their radius, the rest by their width.
       const half = ROUND.has(p.kind) ? span : span / 2;
@@ -257,7 +267,7 @@ export class PropSprites {
     const s = this.get(p);
     if (!s) return drawProp(ctx, p, clock);
     ctx.drawImage(s.canvas, p.x - s.ax, p.y - s.ay, s.w, s.h);
-    if (snow < 0.35 || p.kind === 'flowers') return;
+    if (snow < 0.35) return;
     ctx.save();
     ctx.globalAlpha = Math.min(1, snow);
     ctx.drawImage(this.cap(p, s), p.x - s.ax, p.y - s.ay, s.w, s.h);
@@ -271,6 +281,21 @@ export class PropSprites {
       const made = makeCanvas(s.canvas.width, s.canvas.height);
       c = made.c;
       const { ctx } = made;
+      if (p.kind === 'flowers') {
+        // Snow drifted over the bed, with the stones and the taller stems still showing.
+        const r = p.w ?? 30;
+        ctx.scale(s.scale, s.scale);
+        for (let i = 0; i < 7; i++) {
+          const a = i * 2.4;
+          const d = i ? r * 0.44 : 0;
+          ctx.fillStyle = i % 2 ? 'rgba(222,232,248,0.72)' : 'rgba(248,250,255,0.72)';
+          ctx.beginPath();
+          ctx.ellipse(s.ax + Math.cos(a) * d, s.ay + 1 + Math.sin(a) * d * 0.55, r * 0.46, r * 0.26, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        this.caps.set(p, c);
+        return c;
+      }
       ctx.drawImage(s.canvas, 0, 0);
       ctx.globalCompositeOperation = 'source-in';
       ctx.fillStyle = '#f6f9ff';
@@ -284,6 +309,92 @@ export class PropSprites {
     }
     return c;
   }
+}
+
+/** A bed of creek stones and turned earth: where the plants go. */
+function flowerBed(ctx: Ctx, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  const bed = blobPoints(x, y, r * 1.04, r * 0.66, x + y);
+  traceOutline(ctx, bed);
+  ctx.fillStyle = '#7a5434';
+  ctx.fill();
+  // Edged with creek stones, set close but not in a ring.
+  bed.forEach(([bx, by], i) => {
+    const [cx, cy] = bed[(i + 1) % bed.length];
+    const k = Math.max(1, Math.round(Math.hypot(cx - bx, cy - by) / 7));
+    for (let j = 0; j < k; j++) {
+      const sx = bx + ((cx - bx) * j) / k;
+      const sy = by + ((cy - by) * j) / k;
+      const v = hash2(i * 9 + j, Math.round(x), 5);
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 2.6 + v * 1.7, 1.9 + v, v, 0, Math.PI * 2);
+      ctx.fillStyle = v > 0.5 ? '#d8d0c0' : '#bdb3a2';
+      ctx.fill();
+    }
+  });
+}
+
+/** Where each plant stands in a bed, back to front. */
+function plantsIn(x: number, y: number, r: number): { x: number; y: number; i: number }[] {
+  return Array.from({ length: Math.round(r / 1.5) }, (_, i) => {
+    const a = hash2(i, Math.round(x), 3) * Math.PI * 2;
+    const d = Math.sqrt(hash2(i, Math.round(y), 4)) * r * 0.86;
+    return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.56, i };
+  }).sort((q, w) => q.y - w.y);
+}
+
+/** A flower bed put to bed for the winter: mulched with straw, cut back, a few seed heads left for the birds. */
+function dormantBed(ctx: Ctx, x: number, y: number, r: number): void {
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  flowerBed(ctx, x, y, r);
+  const mulch = ['#d9bd7c', '#b8955a', '#8c6a42', '#ead6a0'];
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < r * 3.4; i++) {
+    const a = hash2(i, 1, 91) * Math.PI * 2;
+    const d = Math.sqrt(hash2(i, 2, 91)) * r * 0.88;
+    const mx = x + Math.cos(a) * d;
+    const my = y + Math.sin(a) * d * 0.58;
+    const lie = hash2(i, 3, 91) * Math.PI;
+    ctx.strokeStyle = mulch[i % 4];
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx + Math.cos(lie) * 5, my + Math.sin(lie) * 2.4);
+    ctx.stroke();
+  }
+  for (const f of plantsIn(x, y, r)) {
+    if (f.i % 2) continue;
+    if (f.i % 6 === 4) {
+      // Low rosettes that stay green under the straw.
+      for (let j = 0; j < 7; j++) {
+        ctx.beginPath();
+        leafDab(ctx, f.x + Math.cos(j * 0.9) * 2.6, f.y - 1 + Math.sin(j * 0.9) * 1.4, 2.1, j * 0.9);
+        ctx.fillStyle = j % 2 ? '#6f8058' : '#8c9a6c';
+        ctx.fill();
+      }
+      continue;
+    }
+    const tall = f.i % 3 === 0;
+    for (let j = 0; j < 3; j++) {
+      const h = tall ? 9 + hash2(f.i, j, 92) * 5 : 3 + hash2(f.i, j, 92) * 3;
+      const bx = f.x + (j - 1) * 1.9;
+      const tx = bx + (hash2(f.i, j, 93) - 0.5) * 5;
+      ctx.strokeStyle = j % 2 ? '#8a6a45' : '#6b4d33';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(bx, f.y);
+      ctx.lineTo(tx, f.y - h);
+      ctx.stroke();
+      if (!tall || j === 1) continue;
+      blob(ctx, tx, f.y - h, 1.7);
+      ctx.fillStyle = '#54382a';
+      ctx.fill();
+      blob(ctx, tx - 0.5, f.y - h - 0.6, 0.7);
+      ctx.fillStyle = '#a07a50';
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 export function drawProp(ctx: Ctx, p: PropDef, clock: number): void {
@@ -650,33 +761,10 @@ export function drawProp(ctx: Ctx, p: PropDef, clock: number): void {
     }
     case 'flowers': {
       const r = p.w ?? 30;
-      ctx.beginPath();
-      const bed = blobPoints(x, y, r * 1.04, r * 0.66, x + y);
-      traceOutline(ctx, bed);
-      ctx.fillStyle = '#7a5434';
-      ctx.fill();
-      // Edged with creek stones, set close but not in a ring.
-      bed.forEach(([bx, by], i) => {
-        const [cx, cy] = bed[(i + 1) % bed.length];
-        const k = Math.max(1, Math.round(Math.hypot(cx - bx, cy - by) / 7));
-        for (let j = 0; j < k; j++) {
-          const sx = bx + ((cx - bx) * j) / k;
-          const sy = by + ((cy - by) * j) / k;
-          const v = hash2(i * 9 + j, Math.round(x), 5);
-          ctx.beginPath();
-          ctx.ellipse(sx, sy, 2.6 + v * 1.7, 1.9 + v, v, 0, Math.PI * 2);
-          ctx.fillStyle = v > 0.5 ? '#d8d0c0' : '#bdb3a2';
-          ctx.fill();
-        }
-      });
+      flowerBed(ctx, x, y, r);
       // Planted thick: mounds of leaves, back to front, then the blooms standing over them.
-      const plants = Array.from({ length: Math.round(r / 1.5) }, (_, i) => {
-        const a = hash2(i, Math.round(x), 3) * Math.PI * 2;
-        const d = Math.sqrt(hash2(i, Math.round(y), 4)) * r * 0.86;
-        return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.56, i };
-      }).sort((q, w) => q.y - w.y);
       const green = ramp(['#274621', '#3f6d2c', '#649638', '#9cc255']);
-      for (const f of plants) {
+      for (const f of plantsIn(x, y, r)) {
         for (let j = 0; j < 7; j++) {
           ctx.beginPath();
           leafDab(ctx, f.x + (hash2(f.i, j, 21) - 0.5) * 9, f.y - 1 - j * 0.9, 2.6, hash2(f.i, j, 22) * 6.3);
