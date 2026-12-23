@@ -137,6 +137,8 @@ const stack: string[] = [];
 let acc = 0;
 let last = performance.now();
 let playT = 0;
+/** The first visit starts quietly: scrapbook notes wait until this far into play. */
+let pagesHeldFor = 0;
 let lastStation: string | null = null;
 let lastAction = '';
 let lastMission = '';
@@ -251,7 +253,7 @@ function markNews(): void {
 
 /** One note for whatever's new, once nothing else is being said and no screen is open. */
 function announcePages(): void {
-  if (!pendingPages.length || mode !== 'hub' || stack.length || toast.busy || hub.mission) return;
+  if (!pendingPages.length || playT < pagesHeldFor || mode !== 'hub' || stack.length || toast.busy || hub.mission) return;
   const [first, ...rest] = pendingPages;
   pendingPages = [];
   toast.show(
@@ -777,14 +779,17 @@ function enterHub(): void {
   mode = 'hub';
   stack.length = 0;
   applyLook();
-  hubView.snap();
+  const firstTime = !store.data.seen.includes('welcome');
+  if (firstTime) hubView.arrive();
+  else hubView.snap();
   reveal();
   sfx.startMusic();
   playT = 0;
   syncScreens();
   markNews();
   const note = seasonAt(clockNow()).note;
-  if (!store.data.seen.includes('welcome')) {
+  pagesHeldFor = firstTime ? 30 : 0;
+  if (firstTime) {
     store.addTo('seen', 'welcome');
     const name = FAMILY[store.data.explorer].name;
     toast.show(`<b>${seasonAt(clockNow()).christmas ? `Merry Christmas, ${name}!` : `Welcome to Barn 89, ${name}!`}</b>Walk up to anyone in a glowing ring to play with them.`, 5);

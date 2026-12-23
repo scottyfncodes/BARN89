@@ -23,7 +23,7 @@ import {
   TreeSprites,
   type FencePiece,
 } from './sprites';
-import { TerrainTiles, TILE } from './terrain';
+import { GROUND, TerrainTiles, TILE } from './terrain';
 import type { SeasonName } from '../content/seasons';
 
 type Ctx = CanvasRenderingContext2D;
@@ -134,6 +134,8 @@ function glowSprite(rgb: string, size = 64): HTMLCanvasElement {
   return c;
 }
 
+/** The Christmas flurry, as a share of real snowfall: a flake here and there. */
+const HOLIDAY_FLURRY = 0.5;
 const HOLIDAY = ['#e2483c', '#3fae5a', '#f2c53d', '#3d7fd6', '#f28aa0'];
 
 /**
@@ -182,7 +184,7 @@ export class WorldView {
     this.trees = shared?.trees ?? new TreeSprites(1);
     this.buildings = shared?.buildings ?? new BuildingSprites(1);
     this.buildStatics();
-    for (let i = 0; i < 70; i++) this.flakes.push({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2.2, v: 14 + Math.random() * 22 });
+    for (let i = 0; i < 34; i++) this.flakes.push({ x: Math.random(), y: Math.random(), s: 1 + Math.random() ** 2 * 1.1, v: 9 + Math.random() * 11 });
     for (let i = 0; i < 140; i++) this.drops.push({ x: Math.random(), y: Math.random(), l: 9 + Math.random() * 9, v: 0.9 + Math.random() * 0.5 });
   }
 
@@ -459,7 +461,7 @@ export class WorldView {
     const k = this.dpr * z;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = C.grass;
+    ctx.fillStyle = GROUND[this.tiles.season].grass;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(k, 0, 0, k, -left * k, -top * k);
     ctx.imageSmoothingEnabled = true;
@@ -572,7 +574,7 @@ export class WorldView {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawWeather(ctx, clock);
     const snowing = this.decor.weather?.snow ?? 0;
-    if (this.decor.holiday || snowing > 0.02) this.drawSnow(ctx, clock, this.decor.holiday ? 1 : Math.min(1, snowing * 1.6));
+    if (this.decor.holiday || snowing > 0.02) this.drawSnow(ctx, clock, Math.max(this.decor.holiday ? HOLIDAY_FLURRY : 0, Math.min(1, snowing * 1.6)));
     spec.screen?.(ctx, left, top, z);
     this.drawParticles(ctx, true);
     const vg = ctx.createRadialGradient(this.vw / 2, this.vh * 0.45, Math.min(this.vw, this.vh) * 0.45, this.vw / 2, this.vh / 2, Math.max(this.vw, this.vh) * 0.75);
@@ -840,16 +842,22 @@ export class WorldView {
     }
   }
 
-  private drawSnow(ctx: Ctx, clock: number, amount = 1): void {
+  /** Snow drifting down behind everything the screen has to say: small, slow and few. */
+  private drawSnow(ctx: Ctx, clock: number, amount: number): void {
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = '#ffffff';
     const n = Math.ceil(this.flakes.length * amount);
+    const w = this.vw + 20;
+    const h = this.vh + 20;
+    // It hangs in the air over the ground, so it slides by (at half pace) as you walk.
+    const dx = this.cam.x * this.baseZoom() * 0.5;
+    const dy = this.cam.y * this.baseZoom() * 0.5;
+    const wrap = (v: number, span: number) => (((v % span) + span) % span) - 10;
     for (let i = 0; i < n; i++) {
       const f = this.flakes[i];
-      const y = (f.y * this.vh + clock * f.v) % (this.vh + 10);
-      const x = (f.x * this.vw + Math.sin(clock * 0.8 + f.y * 20) * 12 + this.vw) % this.vw;
+      ctx.globalAlpha = 0.3 + f.s * 0.16;
       ctx.beginPath();
-      ctx.arc(x, y, f.s, 0, Math.PI * 2);
+      ctx.arc(wrap(f.x * w + Math.sin(clock * 0.5 + f.y * 20) * 14 - dx, w), wrap(f.y * h + clock * f.v - dy, h), f.s, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
