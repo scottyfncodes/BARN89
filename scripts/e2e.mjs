@@ -145,6 +145,11 @@ async function installed() {
   const strip = () => page.evaluate(() => ({ meta: document.querySelector('meta[name="theme-color"]').content, kept: localStorage.getItem('barn89.edge'), app: document.getElementById('app').style.backgroundColor }));
   const day = await strip();
   check('installed: the status bar strip takes the color of the scene', /^#[0-9a-f]{6}$/.test(day.meta) && day.app !== '' && !!day.kept, JSON.stringify(day));
+  const fade = await page.evaluate(() => {
+    const s = getComputedStyle(document.getElementById('touch'), '::before');
+    return { height: s.height, color: s.backgroundColor, app: document.getElementById('app').style.backgroundColor };
+  });
+  check('installed: the scene fades into the strip', fade.height === '72px' && fade.color === fade.app, JSON.stringify(fade));
   await page.screenshot({ path: `${OUT}/p-installed.png` });
   // iOS hands over the rest of the screen a moment after launch.
   await page.setViewportSize({ width: 390, height: 844 });

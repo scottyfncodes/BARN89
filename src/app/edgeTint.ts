@@ -1,7 +1,7 @@
 /** Seconds between looks at the scene. */
-const EVERY = 1;
+const EVERY = 0.4;
 /** The smallest change (0..255, any channel) worth showing, so the strip doesn't shimmer as you walk. */
-const STEP = 8;
+const STEP = 4;
 /** Where the color is kept between launches (read in index.html). */
 const KEPT = 'barn89.edge';
 /** Samples across the top of the scene. */
@@ -46,6 +46,8 @@ export class EdgeTint {
       for (let c = 0; c < 3; c++) sum[c] += px[i + c];
     }
     const next = sum.map((v) => Math.round(v / SAMPLES));
+    if (next.every((v, c) => Math.abs(v - this.shown[c]) < STEP)) return;
+    this.shown = next;
     const color = `#${next.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
     if (keep) {
       try {
@@ -54,10 +56,10 @@ export class EdgeTint {
         // Private browsing: the next launch starts with the usual color.
       }
     }
-    if (next.every((v, c) => Math.abs(v - this.shown[c]) < STEP)) return;
-    this.shown = next;
     this.meta?.setAttribute('content', color);
     document.documentElement.style.backgroundColor = color;
+    // The game fades into the strip (html.strip in style.css).
+    document.documentElement.style.setProperty('--edge', color);
     document.body.style.backgroundColor = color;
     // Newer Safari ignores the theme color and looks for a fixed element touching the top edge.
     this.app.style.backgroundColor = color;

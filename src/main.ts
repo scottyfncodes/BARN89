@@ -384,6 +384,8 @@ function resize(): void {
   const dpr = window.devicePixelRatio || 1;
   const inset = insetTop();
   const safe = safeInsets();
+  // An installed iPhone app, upright, with nothing to clear at the top: iOS has kept the status bar strip.
+  document.documentElement.classList.toggle('strip', document.documentElement.classList.contains('installed') && h > w && safe.top === 0);
   if (mode === 'game' && game) game.resize(w, h, dpr, inset);
   else {
     hubView.resize(w, h, dpr);

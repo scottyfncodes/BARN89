@@ -99,6 +99,18 @@ button {
   display: none !important;
 }
 
+/* Where iOS keeps the status bar strip, the scene fades up into its color, so there is no hard edge under the clock. */
+html.strip #touch::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 72px;
+  background: var(--edge, transparent);
+  -webkit-mask-image: linear-gradient(#000, rgba(0, 0, 0, 0.74) 24%, rgba(0, 0, 0, 0.3) 58%, transparent);
+  mask-image: linear-gradient(#000, rgba(0, 0, 0, 0.74) 24%, rgba(0, 0, 0, 0.3) 58%, transparent);
+  pointer-events: none;
+}
+
 /* ---------- Joystick ---------- */
 #stick-base,
 #stick-knob {
