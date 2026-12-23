@@ -1166,7 +1166,8 @@ function npcGesture(n: Npc, clock: number): { action: PersonAction; actionT?: nu
     case 'rake':
       return { action: 'none', tool: Math.sin(clock * 5) };
     case 'water':
-      // Tip the can, give it a good long pour, tip it back.
+    case 'cast':
+      // Tip the can, give it a good long pour, tip it back (or lift the rod for a look at the worm, and lower it).
       return { action: 'none', tool: k < 0.2 ? k / 0.2 : k > 0.85 ? (1 - k) / 0.15 : 1 };
     case 'putt':
       // Slow back, smooth through, hold the finish.

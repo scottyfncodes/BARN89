@@ -9,7 +9,7 @@ const isKidThing = (h: HeldItem | undefined): h is KidThing => !!h && KID_THINGS
 type Ctx = CanvasRenderingContext2D;
 
 export type PersonAction = 'none' | 'wave' | 'cheer' | 'throw' | 'point';
-export type HeldItem = 'basket' | 'carrot' | 'ball' | 'pail' | 'axe' | 'rake' | 'putter' | 'can' | KidThing | null;
+export type HeldItem = 'basket' | 'carrot' | 'ball' | 'pail' | 'axe' | 'rake' | 'putter' | 'can' | 'pole' | KidThing | null;
 
 export interface PersonPose {
   x: number;
@@ -570,6 +570,10 @@ function drawPersonRight(ctx: Ctx, L: PersonLook, p: PersonPose): void {
   }
   if (p.hold === 'carrot') front = { x: sh.x + 13, y: sh.y + 4 };
   if (p.hold === 'can') front = { x: sh.x + 10, y: sh.y + 11 - (p.tool ?? 0) * 4 };
+  if (p.hold === 'pole') {
+    front = { x: sh.x + 10, y: sh.y + 9 };
+    back = { x: sh.x + 5, y: sh.y + 13 };
+  }
   // Long-handled tools: both hands on the shaft, the head on the ground out front.
   let toolHead: { x: number; y: number } | null = null;
   if (p.hold === 'rake') {
@@ -839,6 +843,7 @@ function drawPersonRight(ctx: Ctx, L: PersonLook, p: PersonPose): void {
   if (toolHead && (p.hold === 'rake' || p.hold === 'putter')) drawLongTool(ctx, p.hold, back, toolHead);
   arm(ctx, sh.x + 2, sh.y, front.x, front.y, sleeve, L.skin, L.sleeveStripe, !!L.rolledSleeves);
   if (p.hold === 'can') drawWateringCan(ctx, front.x, front.y, p.tool ?? 0, p.clock);
+  else if (p.hold === 'pole') drawPole(ctx, front.x, front.y, p.tool ?? 0, p.speed01 > 0, p.clock);
   else if (isKidThing(p.hold)) drawKidThing(ctx, p.hold, front.x, front.y, p.clock);
   else drawHeld(ctx, p.hold ?? null, front.x, front.y);
 }
@@ -878,6 +883,36 @@ function drawWateringCan(ctx: Ctx, x: number, y: number, tilt: number, clock: nu
       ctx.fill();
     }
   }
+}
+
+/**
+ * A cane pole: out over the water with the bobber sitting on it, lifted by `lift` (0..1) for a
+ * look at the worm. Carried upright with the line wound in when walking.
+ */
+function drawPole(ctx: Ctx, x: number, y: number, lift: number, carried: boolean, clock: number): void {
+  const a = carried ? 1.25 : 0.5 + lift * 0.35;
+  const tip = { x: x + Math.cos(a) * 40, y: y - Math.sin(a) * 40 };
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - Math.cos(a) * 9, y + Math.sin(a) * 9);
+  ctx.lineTo(tip.x, tip.y);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.strokeStyle = '#d9b46a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  if (carried) return;
+  // The person's feet are at 0, and the water is below that on the bank.
+  const by = 58 - lift * 52 + Math.sin(clock * 2.2) * 0.8;
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(tip.x, by - 3);
+  ctx.strokeStyle = 'rgba(255,250,240,0.9)';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ellipse(ctx, tip.x, by, 2.6, 2.6);
+  fillStroke(ctx, C.barnRed, 1);
 }
 
 /** Axe held at the grip, handle continuing along the arm. */

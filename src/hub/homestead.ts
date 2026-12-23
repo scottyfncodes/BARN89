@@ -8,7 +8,7 @@ import { createPlayer, updatePlayer } from '../games/kitten/player';
 import type { Emote, InputState, Player } from '../games/kitten/types';
 import type { PenDef } from '../world/mapTypes';
 import { CHICKEN_RUN, FISHING_HOLE, ROUND_PEN } from '../world/ranch';
-import { GRANDPA_BUSY, GRANDPA_CHEER } from '../content/explorers';
+import { GRANDPA_BUSY, GRANDPA_CHEER, GRANDPA_RAIN, GRANDPA_THANKS } from '../content/explorers';
 import type { SharedWorld } from '../world/shared';
 import { FamilyLife, MOTO_PARKED, MOTO_RIDERS, NPC_ROUTINES, type MotoSeat, type Npc } from './family';
 import { createCritters, updateCritters, type Critter } from './critters';
@@ -472,6 +472,11 @@ export const EGG_WAIT = 40;
 /** How many barn cats fall in behind Natalie before it counts as a parade. */
 export const PARADE = 3;
 
+/** Seconds of dry ground that make rain welcome (wet ground takes over four minutes to dry first). */
+const DRY_STRETCH = 60;
+/** Seconds between Grandpa's thanks for a fine day. */
+const THANKS_GAP = 900;
+
 /** The half-painted cabinet outside Grandpa's workshop, where the Blue Star workshop starts. */
 export const WORKSHOP = { x: 1792, y: 696 };
 /** Where people sit for Sunday breakfast: three behind the table, the rest in front. */
@@ -630,6 +635,15 @@ export class Homestead {
   /** Grandpa calling out something cheerful: what, and seconds left on the bubble. */
   grandpaSays: { text: string; t: number } | null = null;
   private sayT = 6;
+  /** Seconds the ground has been dry all the way through (starts over once it rains). */
+  private dryT = 0;
+  /** This rain ended a dry stretch, and Grandpa hasn't said so yet. */
+  private rainDue = false;
+  /** Dry stretches ended by rain so far this visit. */
+  private rainN = 0;
+  /** Seconds before Grandpa might next give thanks for a fine day. */
+  private thanksT = 240;
+  private thanksN = 0;
   /** Natalie's cat parade got its toast this visit. */
   private paraded = false;
   private events: HubEvent[] = [];
@@ -1059,7 +1073,7 @@ export class Homestead {
     // Never give away a hiding place.
     if (this.mission?.kind === 'seek' && this.mission.hider === a.who) return a.station;
     const n = this.npcs.find((x) => x.who === a.who);
-    return n && !a.fixed ? { x: n.x, y: n.y } : a.station;
+    return n && !a.fixed && !n.stop.away ? { x: n.x, y: n.y } : a.station;
   }
 
   private findStation(): Activity | null {
@@ -1735,13 +1749,44 @@ export class Homestead {
       this.grandpaSays.t -= dt;
       if (this.grandpaSays.t <= 0) this.grandpaSays = null;
     }
+    this.watchForRain(dt);
+    this.thanksT = Math.max(0, this.thanksT - dt);
     const at = this.grandpaAt();
+    // Rain after a dry stretch: said once, close enough to hear it.
+    if (this.rainDue && at && !this.mission && dist(at, this.player) < 240) {
+      this.rainDue = false;
+      this.grandpaSays = { text: GRANDPA_RAIN, t: 4 };
+      this.sayT = this.life.range(14, 20);
+      return;
+    }
     if (!at || this.mission?.kind === 'race' || (this.explorer !== 'grandpa' && dist(at, this.player) > 380)) return;
     this.sayT -= dt;
     if (this.sayT > 0) return;
     this.sayT = this.life.range(9, 16);
     const lines = this.explorer === 'grandpa' && this.player.idleT > 4 ? GRANDPA_BUSY : GRANDPA_CHEER;
+    // Once in a long while, on a fine day, he means it a little more.
+    if (lines === GRANDPA_CHEER && this.thanksT <= 0 && this.phase !== 'night' && this.weather.kind === 'sunny' && this.weather.cloud < 0.2) {
+      this.thanksT = THANKS_GAP;
+      this.grandpaSays = { text: GRANDPA_THANKS[this.thanksN++ % GRANDPA_THANKS.length], t: 3.6 };
+      return;
+    }
     this.grandpaSays = { text: lines[Math.floor(this.life.next() * lines.length)], t: 2.6 };
+  }
+
+  /**
+   * Real rain (not snow, and not the thick of a storm) on ground that had dried right out. The
+   * first of a visit always counts; after that only every third, so it stays something he says
+   * now and then.
+   */
+  private watchForRain(dt: number): void {
+    const w = this.weather;
+    if (w.rain < 0.05) {
+      this.rainDue = false;
+      this.dryT = w.wet < 0.02 && w.snow < 0.05 && w.cover < 0.02 ? this.dryT + dt : 0;
+    } else if (w.rain > 0.35 && w.storm < 0.2 && this.dryT > 0) {
+      if (this.dryT >= DRY_STRETCH) this.rainDue = this.rainN++ % 3 === 0;
+      this.dryT = 0;
+    }
   }
 
   /** Down off the tailgate and back to heel. */

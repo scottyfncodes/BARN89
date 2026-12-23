@@ -1,15 +1,10 @@
-import type { FamilyId, PersonLook } from '../../content/cast';
+import type { PersonLook } from '../../content/cast';
 import { hash2 } from '../../core/math';
 import { C } from '../../render/palette';
 
 export type Ctx = CanvasRenderingContext2D;
 
 const CALL_FONT = 'Rockwell, "Roboto Slab", Georgia, serif';
-
-/** Who takes the other part when the person playing is the one who usually hosts. */
-export function partner(host: FamilyId, playing: FamilyId, standIn: FamilyId): FamilyId {
-  return host === playing ? standIn : host;
-}
 
 /** Screen pixels of ground kept below the feet on a side-on stage. */
 const GROUND = 78;
